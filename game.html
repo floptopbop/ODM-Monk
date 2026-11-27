@@ -1073,8 +1073,8 @@ const EM = {
     on:1, tag:1, count:12, max:20, size:34, speed:1, wack:1, lean:1, startleR:420, startleAt:0.35, panicTime:3.5, spread:1,
     baitR:700, kick:260, kickYou:1, bonk:1, rideTime:14, wildRide:4,
     breed:1, layEvery:720, hatch:60, eggSize:0.24, grow:120, mateMemory:0.995,
-    skimmers:2, layGap:45, hatchSpread:0.5, snap:1, snapSpd:3.8, snapThin:0.38,   // snap: a bolting emu (or one you ride flat out) goes through thin trees · snapSpd: × its height per s · snapThin: trunk half-width / its height
-    // skimmers: the fast water-running breed (a couple to start) · layGap: no two emus lay within this many s · hatchSpread: ± share of hatch time
+    skimmers:2, runSpray:1, layGap:45, hatchSpread:0.5, snap:1, snapSpd:3.8, snapThin:0.38,   // snap: a bolting emu (or one you ride flat out) goes through thin trees · snapSpd: × its height per s · snapThin: trunk half-width / its height
+    // skimmers: the fast water-running breed (a couple to start) · runSpray: foot-strike splashes, rooster tails + bow spray off water runners (0 = off, 1 = default, 3 = firehose) · layGap: no two emus lay within this many s · hatchSpread: ± share of hatch time
 };
 // trait limits (koi TRAIT_LIM): speed, boldness, shyness, flock pull, kick power, curiosity
 // the slower-world pass: replaces older saved values once
@@ -1435,11 +1435,12 @@ function wkUpdate(dt){
 }
 function wkClear(){ for(const p of WK.list) p.m.visible = false; }
 // kind: 'skim' (running ON the water) · 'wade' (running through shallows) · 'swim' (paddling). Used by the sim and by the replay alike.
-function wkEmu(e, x, z, yaw, spd, h, dt, kind){
+function wkEmu(e, x, z, yaw, spd, h, dt, kind, gait){       // gait: the emu's own step phase (live sim) · elsewhere a stride clock stands in
     if(!WATER.on || !TER.on || !WATER.ripples) return;
     e.wkT = (e.wkT || 0) - dt; e.rpT = (e.rpT || 0) - dt;
     const sk = kind === 'skim', wd = kind === 'wade', sc = sk ? 1 : wd ? 0.6 : 0.5, sy = Math.sin(yaw), cy = Math.cos(yaw);
     if(e.rpT <= 0){ ripple(x, z, h*(sk ? 0.85 : wd ? 0.5 : 0.45), sk ? 0.9 : 1.1); e.rpT = sk ? 0.22 : 0.4; }
+    if((sk || wd) && !REC.on) wkRunSpray(e, x, z, sy, cy, spd, h, dt, sk ? 1 : 0.4, gait);      // a replay already brings the recorded droplets back
     if(e.wkT > 0) return;
     e.wkT = sk ? 0.06 : wd ? 0.1 : 0.2;
     const k = Math.min(1, spd/(h*4));
@@ -1450,14 +1451,53 @@ function wkEmu(e, x, z, yaw, spd, h, dt, kind){
     const sprays = sk ? 2 : wd ? 1 : 0;
     for(let i = 0; i < sprays; i++) emitSpray(_ePos.set(x - sy*h*0.25 + (Math.random() - 0.5)*h*0.3, WATER.y + 1, z - cy*h*0.25 + (Math.random() - 0.5)*h*0.3), _eVel.set(-sy*spd*0.15 + (Math.random() - 0.5)*30, 26 + Math.random()*40, -cy*spd*0.15 + (Math.random() - 0.5)*30));
 }
+// [WATER] runner spray: every foot strike throws a big fan of droplets out to that side plus a rooster tail up behind,
+// and at speed a sheet peels off both sides of the chest past the rider. Spawned only within RS_NEAR of the camera,
+// and it leaves 35% of the particle pool for smoke, dust and blood.
+const RS_NEAR = 3500;
+function wkRunSpray(e, x, z, sy, cy, spd, h, dt, amt, gait){
+    const A = (EM.runSpray === undefined ? 1 : EM.runSpray)*amt; if(!(A > 0)) return;
+    const cp = camera.position, cdx = x - cp.x, cdz = z - cp.z; if(cdx*cdx + cdz*cdz > RS_NEAR*RS_NEAR) return;
+    const room = () => particles.length < M.smokeMax*0.65;
+    const k = Math.min(1, spd/(h*4)), wy = WATER.y + 1;
+    let g = gait; if(!Number.isFinite(g)) g = e.rsG = (e.rsG || 0) + dt*(2.4 + spd/(h*0.7));         // same rate as the live gait
+    const n = Math.floor((g - Math.PI*0.5)/Math.PI);                                                  // a foot lands each half stride
+    if(n !== e.rsN){
+        const fresh = e.rsN !== undefined && n - e.rsN === 1; e.rsN = n;
+        if(fresh){
+            const sg = (n & 1) ? 1 : -1, fx = x + cy*sg*h*0.13 - sy*h*0.04, fz = z - sy*sg*h*0.13 - cy*h*0.04;
+            const cnt = Math.round((12 + 22*k)*A);
+            for(let i = 0; i < cnt && room(); i++){                                                     // side fan
+                const out = (35 + Math.random()*80)*(0.6 + 0.7*k), up = 40 + Math.random()*(40 + 40*k), back = spd*(0.05 + Math.random()*0.3), fan = (Math.random() - 0.5)*1.1;
+                const ox = cy*sg + sy*fan, oz = -sy*sg + cy*fan;
+                emitSpray(_ePos.set(fx + (Math.random() - 0.5)*h*0.1, wy, fz + (Math.random() - 0.5)*h*0.1),
+                    _eVel.set(ox*out - sy*back, up, oz*out - cy*back), 0.8 + Math.random()*1.5, 1.1, 0.9 + Math.random()*0.8);
+            }
+            const rt = Math.round((3 + 7*k)*A);
+            for(let i = 0; i < rt && room(); i++){                                                      // rooster tail: kicked high up behind the foot
+                const up = 55 + Math.random()*(25 + 30*k), back = spd*(0.2 + Math.random()*0.35), wob = (Math.random() - 0.5)*30;
+                emitSpray(_ePos.set(fx, wy, fz), _eVel.set(-sy*back + cy*wob, up, -cy*back - sy*wob), 1 + Math.random()*1.4, 1, 1.0 + Math.random()*0.5);
+            }
+            const ms = Math.round(2*A*(0.4 + k));
+            for(let i = 0; i < ms && room(); i++) emitSpray(_ePos.set(fx, wy + h*0.08, fz), _eVel.set(cy*sg*(15 + Math.random()*25) - sy*spd*0.2, 18 + Math.random()*16, -sy*sg*(15 + Math.random()*25) - cy*spd*0.2), 3.2 + Math.random()*1.5, 0.3, 0.9 + Math.random()*0.5);   // soft mist with it
+        }
+    }
+    if(k < 0.3 || !room()) return;                                                                    // bow sheet once it's really going
+    e.rsB = (e.rsB || 0) - dt; if(e.rsB > 0) return; e.rsB = 0.045;
+    const bx = x + sy*h*0.3, bz = z + cy*h*0.3, nb = Math.max(1, Math.round(4*A*k));
+    for(const sg of [-1, 1]) for(let i = 0; i < nb; i++){
+        const side = 45 + Math.random()*70*k, up = 25 + Math.random()*40, fwd = spd*(0.45 + Math.random()*0.25);   // slower than the bird, so it peels back past the rider
+        emitSpray(_ePos.set(bx + cy*sg*h*0.1, wy, bz - sy*sg*h*0.1), _eVel.set(sy*fwd + cy*sg*side, up, cy*fwd - sy*sg*side), 0.6 + Math.random()*1.0, 1, 0.6 + Math.random()*0.5);
+    }
+}
 function ripple(x, z, r, life){
     if(!WATER.ripples || !WATER.on || !TER.on) return;
     const p = RIP.list[RIP.i++ % RIP.list.length]; p.t = 0; p.r = r; p.life = life || (1.1 + r*0.01); p.mesh.position.set(x, WATER.y + 1, z); p.mesh.visible = true;
 }
-function emitSpray(pos, vel){
+function emitSpray(pos, vel, sz, a, life){                // sz / a: size and opacity multipliers (runner spray mixes droplet sizes; old callers get 1 / 1)
     if(particles.length >= M.smokeMax) return;
     const p = _pPool.pop() || { pos:new THREE.Vector3(), vel:new THREE.Vector3(), life:0, maxLife:0, red:false };
-    p.pos.copy(pos); p.vel.copy(vel); p.life = p.maxLife = 0.7 + Math.random()*0.9; p.red = false; p.tint = -1.6; p.spray = true;
+    p.pos.copy(pos); p.vel.copy(vel); p.life = p.maxLife = life || (0.7 + Math.random()*0.9); p.red = false; p.tint = -1.6; p.spray = true; p.sz = sz || 1; p.sa = a || 1;
     particles.push(p); recPuff(p);
 }
 // a splash scaled by how hard it landed: spray, plus a wide ring (and a second, slower one when it's big)
@@ -1489,10 +1529,10 @@ function waterEmu(e, p, v, gy, dt){
     e.swim = was + (tgt - was)*Math.min(1, dt*4);
     if(skimming){
         p.y += (WATER.y - p.y)*Math.min(1, dt*14); v.y = 0; e.grounded = true;
-        wkEmu(e, p.x, p.z, e.yaw, spd, h, dt, 'skim');                                    // V-shaped wake + spray + rings (same code the replay uses)
+        wkEmu(e, p.x, p.z, e.yaw, spd, h, dt, 'skim', e.gait);                                    // V-shaped wake + spray + rings (same code the replay uses)
         return true;
     }
-    if(!tgt){ if(e.swim < 0.02) e.swim = 0; if(depth > h*0.12 && spd > h*1.0 && e.grounded && !(e.tumble > 0)) wkEmu(e, p.x, p.z, e.yaw, spd, h, dt, 'wade'); return false; }   // running through the shallows kicks up a wake too
+    if(!tgt){ if(e.swim < 0.02) e.swim = 0; if(depth > h*0.12 && spd > h*1.0 && e.grounded && !(e.tumble > 0)) wkEmu(e, p.x, p.z, e.yaw, spd, h, dt, 'wade', e.gait); return false; }   // running through the shallows kicks up a wake too
     const bob = Math.sin(EMS.time*1.3 + e.off)*(h*0.012 + WATER.amp*0.25)*WATER.bob, fy = WATER.y - 0.54*h + bob;
     if(was < 0.5 && e.swim >= 0.5){ splashAt(p.x, p.z, Math.max(0.3, Math.hypot(v.x, v.z)/150)*0.6); }
     p.y += (fy - p.y)*Math.min(1, dt*8); v.y = 0; const dg = Math.exp(-WATER.drag*0.35*dt); v.x *= dg; v.z *= dg;
@@ -2242,12 +2282,14 @@ function emit(pos, vel, lifeMult, red, tint){
 }
 // [REC] smoke, dust, blood and spray are recorded as they're made, so a replay shows them where and when they happened
 const REC_PE = [];
-function recPuff(p){ if(typeof REC === 'undefined' || REC.on || REC_PE.length > 2400) return; REC_PE.push(p.pos.x, p.pos.y, p.pos.z, p.vel.x, p.vel.y, p.vel.z, p.maxLife, (p.spray ? 2 : 0) + (p.red ? 1 : 0), p.tint); }
+function recPuff(p){ if(typeof REC === 'undefined' || REC.on || REC_PE.length > 2400) return; REC_PE.push(p.pos.x, p.pos.y, p.pos.z, p.vel.x, p.vel.y, p.vel.z, p.maxLife, (p.spray ? 2 : 0) + (p.red ? 1 : 0), p.spray ? -1000 - Math.round(Math.min(9.99, p.sz || 1)*100)*10 - Math.min(9, Math.round((p.sa || 1)*5)) : p.tint); }   // spray: size + opacity packed into the tint slot
 function recPuffPlay(arr){                                       // a recorded puff comes back exactly as it was made
     for(let k = 0; k + 8 < arr.length + 0 && particles.length < M.smokeMax; k += 9){
         const p = _pPool.pop() || { pos:new THREE.Vector3(), vel:new THREE.Vector3(), life:0, maxLife:0, red:false };
         p.pos.set(arr[k], arr[k+1], arr[k+2]); p.vel.set(arr[k+3], arr[k+4], arr[k+5]); p.life = p.maxLife = arr[k+6];
-        const f = arr[k+7]; p.spray = f >= 2; p.red = (f % 2) === 1; p.tint = arr[k+8]; particles.push(p);
+        const f = arr[k+7]; p.spray = f >= 2; p.red = (f % 2) === 1; p.tint = arr[k+8]; p.sz = 1; p.sa = 1;
+        if(p.spray && p.tint <= -1000){ const c = Math.round(-p.tint - 1000); p.sz = Math.floor(c/10)/100; p.sa = (c % 10)/5; p.tint = -1.6; }
+        particles.push(p);
     }
 }
 function recPuffClear(){ for(const p of particles) _pPool.push(p); particles.length = 0; }
@@ -2285,7 +2327,7 @@ function updateSmoke(dt){
         pPos[i3] = p.pos.x; pPos[i3+1] = p.pos.y; pPos[i3+2] = p.pos.z;
         const dCam = p.pos.distanceTo(camP);
         const fade = Math.min(1, Math.max(0, (dCam-faceR*0.4)/(faceR*0.6)));
-        if(p.spray){ pCol[i3] = 0.78; pCol[i3+1] = 0.86; pCol[i3+2] = 0.9; pSize[i] = M.smokeSize*0.28*(0.6 + 0.8*(1-f)); pAlpha[i] = 0.75*fade*Math.min(1,(1-f)/0.05)*Math.pow(f,0.6); continue; }
+        if(p.spray){ pCol[i3] = 0.78; pCol[i3+1] = 0.86; pCol[i3+2] = 0.9; pSize[i] = M.smokeSize*0.28*(0.6 + 0.8*(1-f))*(p.sz || 1); pAlpha[i] = Math.min(1, 0.75*(p.sa || 1))*fade*Math.min(1,(1-f)/0.05)*Math.pow(f,0.6); continue; }
         if(p.red){ pCol[i3] = bloodCol.r; pCol[i3+1] = bloodCol.g; pCol[i3+2] = bloodCol.b; }
         else { const k = p.tint || 0; pCol[i3] = tt*(1+0.25*k); pCol[i3+1] = tt*(1.03-0.03*k); pCol[i3+2] = tt*(1.07-0.35*k); }
         pSize[i] = M.smokeSize*(0.5 + M.puffGrow*(1-f))*(p.red ? 1 : 0.8);
@@ -4108,7 +4150,7 @@ const GROUPS = [
     mk('startle range',50,1500,10,EM,'startleR'), mk('startle at',0.05,2,0.01,EM,'startleAt'), mk('panic time',0.5,12,0.1,EM,'panicTime'), mk('panic spreads',0,2,0.05,EM,'spread'),
     mk('bait range',0,2000,10,EM,'baitR'), mk('kick power',0,800,10,EM,'kick'), mk('emus kick you',0,1,1,EM,'kickYou'), mk('bonk ×',0,3,0.05,EM,'bonk'),
     mk('emu ride time',2,40,0.5,EM,'rideTime'), mk('wild ride time',1,15,0.5,EM,'wildRide'),
-    mk('skimmers (water runners)',0,8,1,EM,'skimmers',() => spawnEmus()), mk('emus breed',0,1,1,EM,'breed'), mk('lay every s',10,1200,10,EM,'layEvery'), mk('lay gap s (no two at once)',0,300,5,EM,'layGap'), mk('hatch spread',0,1,0.05,EM,'hatchSpread'), mk('hatch s',2,120,1,EM,'hatch'), mk('egg size',0.1,0.5,0.01,EM,'eggSize'), mk('chick grows s',5,400,5,EM,'grow'), mk('mate memory',0.95,0.9995,0.0005,EM,'mateMemory'),
+    mk('skimmers (water runners)',0,8,1,EM,'skimmers',() => spawnEmus()), mk('runner spray (0 = off)',0,3,0.1,EM,'runSpray'), mk('emus breed',0,1,1,EM,'breed'), mk('lay every s',10,1200,10,EM,'layEvery'), mk('lay gap s (no two at once)',0,300,5,EM,'layGap'), mk('hatch spread',0,1,0.05,EM,'hatchSpread'), mk('hatch s',2,120,1,EM,'hatch'), mk('egg size',0.1,0.5,0.01,EM,'eggSize'), mk('chick grows s',5,400,5,EM,'grow'), mk('mate memory',0.95,0.9995,0.0005,EM,'mateMemory'),
     mk('emus snap thin trees',0,1,1,EM,'snap'), mk('snap speed (× height/s)',2,12,0.1,EM,'snapSpd'), mk('snap thinness',0.1,1,0.02,EM,'snapThin'),
  ]],
  ['life', false, [
