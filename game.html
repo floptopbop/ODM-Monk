@@ -542,6 +542,7 @@ body.lph #lph-top { display:flex; }
 #emote-wheel { display:none; position:fixed; inset:0; z-index:70; background:rgba(5,5,8,0.18); touch-action:none; }
 #emote-wheel.on { display:block; }
 #emote-wheel .ew-ring { position:absolute; left:50%; top:46%; width:0; height:0; }
+#emote-wheel button.ew-cam { background:var(--accent, #8c2a32); color:#f4e6d2; border-color:transparent; }   /* [CAMERA] the camera stands out from the gestures */
 #emote-wheel button { position:absolute; transform:translate(-50%, -50%); min-width:68px; padding:7px 10px; border-radius:14px; font-family:inherit; font-size:11px; letter-spacing:0.5px;
     background:rgba(243,231,211,0.94); border:1px solid rgba(143,43,51,0.6); color:var(--ink); touch-action:manipulation; }
 #emote-wheel button:active { background:rgba(30,26,22,0.88); color:#F3E7D3; border-color:var(--ochre); }
@@ -917,7 +918,7 @@ lines: amber emus, blue roamers, white colossals, red lurkers.
     <button class="rep-btn" id="lph-flash">flash: auto</button>
     <button class="rep-btn" id="lph-roll-btn">roll</button>
     <button class="rep-btn forge" id="lph-done">done</button>
-    <span class="hint">tap snap (where emote was) to shoot</span>
+    <span class="hint">tap snap (where emote was) to shoot · done puts it away</span>
 </div>
 <div id="lph-thumb"><img alt=""><span></span></div>
 <div id="ph-roll">
@@ -1231,10 +1232,7 @@ const LXC = { on:1, days:8, watch:3.5, col:6, emu:1, roam:1, lurk:1, colo:1, mut
 const UIZ = { size:2, v:0 };                                       // v: settings saved before the size went to 2 get moved up once
 const UIZ_BTN = ['emote-wheel','deck-pull','vr-btn','pen-btn','toss-btn','emote-btn','ride-btn'];             // the play buttons grow half as much, so they don't crowd the sticks
 const UIZ_IDS = ['ui-deck','guide','hub-prompt','hub-panel','jr-tab','jr-panel','gl-strip','p2-hint','map-tab','map-panel','reg-title','jr-keep','toast-container','hud','replay-bar','ph-top','ph-panel','lph-top'];
-function uizHost(){                     // how much the host already zooms the page: 1 as a home-screen app, ~1.25 in Koder, other values in previews
-    try{ const sw = Math.min(screen.width, screen.height), lw = Math.max(screen.width, screen.height), iw = innerWidth || sw;
-         const want = innerWidth > innerHeight ? lw : sw; const r = want / iw; return isFinite(r) && r > 0 ? Math.max(0.5, Math.min(2.5, r)) : 1; }catch(e){ return 1; }
-}
+function uizHost(){ return 1; }        // previews, editors and the home-screen app each keep their own saved UI size, so the slider is set once per place
 function uizZoom(){ return Math.max(0.5, Math.min(2.5, (+UIZ.size || 1) / uizHost())); }   // UI size is how big it looks on the phone itself, whatever is showing the page
 addEventListener('resize', () => { if(typeof uizApply === 'function') uizApply(); });
 function uizBtnZoom(){ const u = Math.max(0.5, Math.min(2.5, +UIZ.size || 1)); return Math.max(0.5, Math.min(2, (1 + (u - 1)*0.5) / uizHost())); }
@@ -7937,7 +7935,7 @@ const _eF = new THREE.Vector3(), _eT = new THREE.Vector3();
     const ring = wh.querySelector('.ew-ring'), R = 92, names = [...EMO_LIST.map(x => x[0]), 'photo'];   // [CAMERA] photo sits on the wheel with the gestures
     names.forEach((name, i) => {
         const b = document.createElement('button'), a = -Math.PI/2 + i/names.length*Math.PI*2;
-        b.textContent = name; b.style.left = (Math.cos(a)*R).toFixed(0) + 'px'; b.style.top = (Math.sin(a)*R).toFixed(0) + 'px';
+        b.textContent = name === 'photo' ? 'camera' : name; if(name === 'photo') b.classList.add('ew-cam'); b.style.left = (Math.cos(a)*R).toFixed(0) + 'px'; b.style.top = (Math.sin(a)*R).toFixed(0) + 'px';
         b.addEventListener('click', e => { e.stopPropagation(); wh.classList.remove('on'); if(name === 'photo') lphOpen(); else emoteStart(name); });
         ring.appendChild(b);
     });
