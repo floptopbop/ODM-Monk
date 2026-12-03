@@ -3,7 +3,7 @@
 // three.js + font: cache first (they never change).
 // AI runtime from jsDelivr: kept after the first successful run so DEPTH_AI can work offline later.
 // (The model weights themselves are cached by Transformers.js in its own browser cache.)
-const VERSION = 'odm-2026-12-02d';
+const VERSION = 'odm-2026-12-03a';
 const RUNTIME = 'odm-runtime';
 const CORE = ['./', 'index.html', 'game.html', 'body.html', 'terra.html', 'depth.html',
               'three.min.js', 'share-tech-mono.woff2', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
