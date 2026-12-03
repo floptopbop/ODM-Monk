@@ -5988,6 +5988,7 @@ function monkeyPose(dt, spiral, feet){
             P.jv = MKE.jvW; P.cr = noGround ? (MKE.crouch || 0) : 0;
         }
     }
+    if(MKE.camLift > 0.01){ const e = MKE.camLift*MKE.camLift*(3 - 2*MKE.camLift); P.aL += (-1.8 - P.aL)*e; P.aR += (-1.8 - P.aR)*e; P.wv *= 1 - e; }   // [CAMERA] both hands bring it up to his face
     if(MKE.custom) mkRigApply(P);
     else { A.armL.rotation.x = P.aL; A.armR.rotation.x = P.aR; A.legL.rotation.x = P.lL; A.legR.rotation.x = P.lR; }
     A.tail.rotation.x = 0.5 + Math.sin(MKE.gait*0.5)*0.25*MKE.chaos;
@@ -9448,7 +9449,7 @@ FT.on = () => !!FT_CFG.on;
 // ╚══════════════════════════════════════════════════════════╝
 const REC = { on:false, frames:[], acc:0, t:0, playT:0, speed:1, saved:null, ghost:null, rope:null, touches:{}, pinch:0, mid:null, follow:true, events:[], slashT:0, slashSide:0, cam:'auto', paused:false, scrub:false, prevT:0, slowT:0, impactT:0, imp:null, impA:0, shot:0, shotT:0, orbA:0, snap:true, cp:new THREE.Vector3(), lk:new THREE.Vector3(), anim:{ ph:0, yaw:0, pitch:0, roll:0, t:0, snap:true },
     orbit:{ target:new THREE.Vector3(), theta:Math.PI/4, phi:Math.PI/3, radius:420 }, fp:new THREE.Vector3(), fyaw:0, fpitch:0 };
-const REC_HZ = 30, EMF = 26, REC_PF = 37, RRF = 23, RCF = 22, RLF = 6;   // per-frame floats: you, emu, roamer, colossal, lurker
+const REC_HZ = 30, EMF = 26, REC_PF = 39, RRF = 23, RCF = 22, RLF = 6;   // per-frame floats: you, emu, roamer, colossal, lurker
 // What your body is doing, decided while it happens and stored in the trace (so a replay plays back exactly that: scrub, loop and slow-mo all stay in step).
 const RA = { gait:0, lc:0, jv:0, cr:0, airT:0, fallV:0, ropeW:0, t:0 };
 function recAnimSample(dt){
@@ -9572,6 +9573,50 @@ function recGhost(){
 const REC_STATES = [];
 const recSt = s => { let i = REC_STATES.indexOf(s); if(i < 0){ i = REC_STATES.length; REC_STATES.push(s); } return i; };
 function recEvent(k, x, y, z){ if(REC.on) return; REC.events.push({ t:REC.t, k, x, y, z }); }
+// [CAMERA] in the replay: you holding the camera up (and its flash), and his
+const _rcQ0 = new THREE.Quaternion(), _rcQ1 = new THREE.Quaternion(), _rcV = new THREE.Vector3();
+function recCamProp(){
+    if(REC.camProp) return REC.camProp;
+    const m = c => new THREE.MeshLambertMaterial({ color:c }), box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+    const g = new THREE.Group(); g.visible = false;
+    const b = new THREE.Mesh(box, m(0x2A2622)); b.scale.set(1.05, 0.62, 0.36); g.add(b);
+    const top = new THREE.Mesh(box, m(0x3B3631)); top.scale.set(0.4, 0.16, 0.3); top.position.set(-0.22, 0.38, 0); g.add(top);
+    const lens = new THREE.Mesh(cyl, m(0x16130F)); lens.rotation.x = Math.PI/2; lens.scale.set(0.42, 0.3, 0.42); lens.position.set(0.08, -0.02, -0.3); g.add(lens);
+    const fl = new THREE.Mesh(box, m(0xE8E2D4)); fl.scale.set(0.22, 0.12, 0.04); fl.position.set(0.32, 0.18, -0.19); g.add(fl); g.userData.fl = fl;
+    scene.add(g); REC.camProp = g; return g;
+}
+function recCamGhost(g, A, B, u, rig, emo){
+    const ck = !emo && A.length > 37 ? (A[37] || 0) + ((B.length > 37 ? B[37] || 0 : 0) - (A[37] || 0))*u : 0;
+    const c = recCamProp();
+    const rg = rig && rig.arms.length === 2 ? rig : null;
+    if(rg) for(const a of rg.arms){ const bl = a.children[2]; if(bl) bl.visible = ck < 0.4; }        // the blades go away while the camera's up, like in first person
+    if(ck < 0.02 || !g.visible){ c.visible = false; return; }
+    const e = ck*ck*(3 - 2*ck), H = M.height;
+    const yaw = A[3], pitch = A[4] || 0;                                                // where you were looking is where it points
+    _rv.set(0, 0, 0); let hands = 0;
+    if(rig){ const aL = rig.arms[0], aR = rig.arms[1];                                   // the built-in body: both arms up in front, hands together
+        aL.rotation.x += (2.05 - aL.rotation.x)*e; aR.rotation.x += (2.05 - aR.rotation.x)*e; aL.rotation.z += (0.32 - aL.rotation.z)*e; aR.rotation.z += (-0.32 - aR.rotation.z)*e;
+        aL.rotation.y *= 1 - e; aR.rotation.y *= 1 - e; g.updateMatrixWorld(true);
+        for(const a of [aL, aR]){ _rcV.set(0, -H*0.82, 0); a.localToWorld(_rcV); _rv.add(_rcV); hands++; } }
+    else { const bf = REC.body && (REC.body.userData.bodyForge || REC.body.userData.zones);   // a Body Forge body: its hand, if it has one marked
+        if(bf && bf.handTip >= 0 && bf.mesh){ const arr = bf.mesh.geometry.attributes.position.array, ti = bf.handTip; _rcV.set(arr[ti*3], arr[ti*3+1], arr[ti*3+2]); bf.mesh.localToWorld(_rcV); _rv.add(_rcV); hands++; } }
+    if(hands){ _rv.multiplyScalar(1/hands); _rv.y += H*0.06; }
+    else _rv.set(g.position.x - Math.sin(yaw)*H*0.3, g.position.y - H*0.1, g.position.z - Math.cos(yaw)*H*0.3);
+    c.position.copy(g.position).lerp(_rv, e);
+    c.rotation.order = 'YXZ'; c.rotation.set(pitch*e, yaw, 0); c.scale.setScalar(H*0.11*Math.max(0.3, e));
+    c.userData.fl.material.color.setHex(A[38] > 1.5 ? 0xFFFFFF : 0xE8E2D4);
+    if(A[38] > 1.5 && !(REC.camFlashPrev > 1.5) && LPH.light){ LPH.light.position.copy(c.position); LPH.light.intensity = 2.1; REC.camLightT = 0.22; }   // the flash, at night, as it went off
+    REC.camFlashPrev = A[38];
+    c.visible = true;
+}
+function recCamMonkey(A, B, u){
+    const M2 = typeof LPH !== 'undefined' && LPH.mk; if(!M2 || !M2.prop) return;
+    const on = A.length > 38 && A[31] > 0.5; M2.prop.visible = on && MKE.root.visible; if(!on) return;
+    const bo = B.length > 38 && B[31] > 0.5 ? B : A, l = k => A[k] + (bo[k] - A[k])*u;
+    M2.prop.position.set(l(32), l(33), l(34));
+    _rcQ0.set(A[35], A[36], A[37], A[38]); _rcQ1.set(bo[35], bo[36], bo[37], bo[38]); M2.prop.quaternion.copy(_rcQ0).slerp(_rcQ1, u);
+    M2.prop.scale.setScalar(MK.size*0.2);
+}
 function recSlash(){ REC.slashT = 0.34; REC.slashSide ^= 1; }
 function recordFrame(dt){
     REC.t += dt; REC.acc += dt; REC.slashT = Math.max(0, REC.slashT - dt);
@@ -9584,15 +9629,18 @@ function recordFrame(dt){
     p[10] = player.vel.x; p[11] = player.vel.y; p[12] = player.vel.z; p[13] = player.tumble > 0 ? 1 : 0; p[14] = wall.on ? 1 : 0; p[15] = REC.slashT; p[16] = REC.slashSide;
     for(let i = 0; i < ra.length; i++) p[17 + i] = ra[i];                                              // 17..33: gait, clip weight, speed, jump, squash, arms, legs, head, energy, wave, time, air, swim, twist
     if(EMO.on || EMO.k > 0){ p[34] = EMO_LIST.findIndex(x => x[0] === (EMO.on || EMO.last)) + 1; p[35] = EMO.t; p[36] = EMO.k; }   // 34..36: an emote, its clock and how far into third person
+    if(typeof LPH !== 'undefined' && LPH.k > 0.01){ p[37] = LPH.k; p[38] = LPH.youFlashT > 0 ? (LPH.youFlashLit ? 2 : 1) : 0; }   // 37, 38: [CAMERA] how far up the camera is, and your flash going off
     let m = null;
     if(MKE.built){
         const r = MKE.root, t = MKE.tilt, P = _mkP;
-        m = new Float32Array(31);
+        m = new Float32Array(39);
         m[0] = r.visible ? 1 : 0; m[1] = r.position.x; m[2] = r.position.y; m[3] = r.position.z; m[4] = r.rotation.y; m[5] = r.scale.x;
         m[6] = t.rotation.x; m[7] = t.rotation.y; m[8] = t.rotation.z;
         m[9] = P.hy; m[10] = P.hp; m[11] = P.aL; m[12] = P.aR; m[13] = P.lL; m[14] = P.lR; m[22] = P.lc; m[23] = P.ph; m[24] = P.ti; m[25] = P.mv; m[26] = P.jv; m[27] = P.cr; m[28] = P.wv; m[29] = P.en; m[30] = P.rl;
         const L = MKE.ropeLine; m[15] = L && L.visible ? 1 : 0;
         if(L){ const a = L.geometry.attributes.position.array; for(let i = 0; i < 6; i++) m[16 + i] = a[i]; }
+        const cp = typeof LPH !== 'undefined' && LPH.mk && LPH.mk.prop;                                  // 31..38: [CAMERA] his camera: up or not, where, which way, flash
+        if(cp && cp.visible){ m[31] = 1; m[32] = cp.position.x; m[33] = cp.position.y; m[34] = cp.position.z; m[35] = cp.quaternion.x; m[36] = cp.quaternion.y; m[37] = cp.quaternion.z; m[38] = cp.quaternion.w; }
     }
     const er = EMS.list.slice(), e = new Float32Array(er.length*EMF);
     er.forEach((em, i) => { const k = i*EMF, q = em.mesh;
@@ -9659,6 +9707,7 @@ function recApplyFree(){
 function enterReplay(){
     if(REC.frames.length < 15){ showToast('not enough trace yet'); return; }
     if(EMO.on || EMO.k > 0){ emoteEnd(); EMO.k = 0; camera.position.copy(player.pos); const xh = document.getElementById('xhair'); if(xh) xh.style.opacity = ''; EMO.xh = false; }   // put the emote camera away first, so coming back is plain first person
+    if(typeof lphClose === 'function') lphClose();                          // [CAMERA] put it away before the replay starts
     if(PR.e) playerRidePost(0);
     REC.on = true; REC.playT = REC.frames[0].t; REC.prevT = REC.playT - 1e-3; REC.speed = 1; REC.follow = true; REC.paused = false; REC.slowT = 0; REC.impactT = 0; REC.shot = 0; REC.shotT = 3; REC.snap = true; REC.cam = 'auto'; REC.anim.snap = true;
     JUICE.stop = 0; JUICE.slow = 0; JUICE.trauma = 0;
@@ -9685,7 +9734,7 @@ function exitReplay(){
     if(PH.on) phExit();
     if(typeof lphClose === 'function') lphClose();                          // [CAMERA] put the held camera away: the replay is its own view
     REC.on = false; wkClear(); recPuffClear();
-    REC.ghost.visible = false; REC.rope.visible = false; REC.ghost.scale.setScalar(1);
+    REC.ghost.visible = false; REC.rope.visible = false; REC.ghost.scale.setScalar(1); if(REC.camProp) REC.camProp.visible = false;
     const s = REC.saved;
     if(s){
         camera.position.copy(s.cam); camera.quaternion.copy(s.quat);
@@ -9835,16 +9884,19 @@ function recAnimBodyForge(g, A, B, u, dt){
     g.rotation.order = 'YXZ'; g.rotation.set(S.pitch, S.yaw, S.roll);
     // the limbs: exactly the channels that were stored while you played (same pose code as the monkey)
     const P = _recP;
-    if(A.length >= REC_PF && B.length >= REC_PF){
+    if(A.length >= 37 && B.length >= 37){
         P.aL = L(22); P.aR = L(23); P.lL = L(24); P.lR = L(25); P.hp = L(26); P.hy = L(27); P.en = L(28); P.wv = L(29); P.lc = L(18); P.mv = L(19); P.jv = L(20); P.cr = L(21); P.tw = L(33); P.rl = 0;
         P.ph = (((A[17] + (B[17] - A[17])*u) % 1) + 1) % 1;
         let dti = B[30] - A[30]; dti -= 600*Math.round(dti/600); P.ti = ((A[30] + dti*u) % 600 + 600) % 600;
     } else { P.aL = P.aR = P.lL = P.lR = P.hp = P.hy = P.en = P.wv = P.jv = P.cr = P.tw = P.rl = 0; P.lc = air || tumble ? 0 : 1; P.mv = cl(hs/380, 0, 1); P.ph = (REC.playT*1.2) % 1; P.ti = REC.playT % 600; }
+    { const ck = A.length > 37 ? (A[37] || 0) + ((B[37] || 0) - (A[37] || 0))*u : 0;               // [CAMERA] both hands up holding it
+      if(ck > 0.01){ const e = ck*ck*(3 - 2*ck); P.aL += (-1.75 - P.aL)*e; P.aR += (-1.75 - P.aR)*e; P.wv *= 1 - e; } }
     if(body.zr) mkRigApplyZones(P, body.zr); else mkBfPose(P, body.R);
     g.updateMatrixWorld(true);
 }
 
 function updateReplay(dt){
+    if(REC.camLightT > 0 && LPH.light){ REC.camLightT -= dt; LPH.light.intensity *= Math.exp(-dt*16); if(REC.camLightT <= 0) LPH.light.intensity = 0; }
     const F = REC.frames, t0 = F[0].t, t1 = F[F.length - 1].t;
     if(REC.slowT > 0) REC.slowT -= dt;
     const sp = REC.speed*(REC.slowT > 0 && REC.cam === 'auto' ? 0.3 : 1);
@@ -9870,11 +9922,13 @@ function updateReplay(dt){
     const vx = L(a.p, b.p, 10) || 0, vy = L(a.p, b.p, 11) || 0, vz = L(a.p, b.p, 12) || 0, hs = Math.hypot(vx, vz);
     JUICE.spd = Math.hypot(hs, vy);
     const emo = a.p.length > 36 && a.p[34] > 0 ? EMO_LIST[a.p[34] - 1] : null;
-    if(!!emo !== !!REC.emoNow) REC.emoCut = true; REC.emoNow = !!emo; REC.emoYaw = a.p[3];          // the director turns to face you while you gesture
+    const camUp = a.p.length > 37 && a.p[37] > 0.5;                                              // [CAMERA] holding it up counts as a moment worth facing too
+    if((!!emo || camUp) !== !!REC.emoNow) REC.emoCut = true; REC.emoNow = !!emo || camUp; REC.emoYaw = a.p[3];          // the director turns to face you while you gesture
     if(emo){ try{ emotePoseAt(g, emo[0], L(a.p, b.p, 35), emo[1], L(a.p, b.p, 36), g.position, a.p[3], !!(a.p[34] > 0 && b.p[34] > 0)); }catch(err){} }   // an emote plays back as you did it
     else if(bodyForge) recAnimBodyForge(g, a.p, b.p, u, step);
     else if(rig) recAnimGhost(g, a.p, b.p, u, step);
     else { g.rotation.order = 'YXZ'; g.rotation.set(L(a.p, b.p, 4)*0.35, LA(a.p, b.p, 3), -L(a.p, b.p, 5)); g.updateMatrixWorld(true); }
+    recCamGhost(g, a.p, b.p, u, rig, emo);
     if(a.p[6] > 0.5){
         const r = REC.rope.geometry.attributes.position.array;
         if(bodyForge && bodyForge.handTip >= 0){
@@ -9894,6 +9948,7 @@ function updateReplay(dt){
           let dti = (B[24] || 0) - (A[24] || 0); dti -= 600*Math.round(dti/600); P.ti = ((A[24] || 0) + dti*u + 600) % 600;
           const ln = k => (A[k] || 0) + ((B[k] === undefined ? (A[k] || 0) : B[k]) - (A[k] || 0))*u; P.jv = ln(26); P.cr = ln(27); P.wv = ln(28); P.en = ln(29); P.rl = ln(30); }
         if(MKE.custom) mkRigApply(P); else { const Ar = MKE.arms; Ar.armL.rotation.x = P.aL; Ar.armR.rotation.x = P.aR; Ar.legL.rotation.x = P.lL; Ar.legR.rotation.x = P.lR; }
+        recCamMonkey(A, B, u);
         const RL = MKE.ropeLine;
         if(RL){ RL.visible = A[15] > 0.5; if(RL.visible){ const arr = RL.geometry.attributes.position.array; for(let k = 0; k < 6; k++) arr[k] = L(A, B, 16 + k); RL.geometry.attributes.position.needsUpdate = true; } }
     }
@@ -10265,7 +10320,7 @@ function lphFlashReact(x, y, z, mine){                              // the world
 function lphSnap(){
     if(!LPH.on || LPH.snap) return;
     const fl = LPH.flash === 'on' || (LPH.flash === 'auto' && lphNight());
-    LPH.snap = { flash:fl };
+    LPH.snap = { flash:fl }; LPH.youFlashT = 0.25; LPH.youFlashLit = fl;                // the replay remembers the click and the flash
     phShutter();
     if(fl){ lphPop(camera.position.x, camera.position.y, camera.position.z, lphNight() ? 2.4 : 0.9); lphFlashReact(camera.position.x, camera.position.y, camera.position.z, true); }
     const f = document.getElementById('ph-flash'); f.style.opacity = ''; f.classList.add('pop'); if(!fl) f.style.opacity = '0.18';
@@ -10328,6 +10383,7 @@ function lphMonkey(dt){
     const M2 = LPH.mk, S = WORLD.scale;
     const ok = MKE.on && MKE.built && MK.buddy && APP === 'play' && !REC.on;
     const calm = ok && MKE.flare <= 0 && (MKE.agit || 0) < 0.4 && MKE.state === 'GO' && !MKE.cmd;
+    MKE.camLift = 0;
     if(!M2.st){
         M2.prop.visible = false;
         if((M2.cd -= dt) > 0) return; M2.cd = 4;                                            // he considers it every few seconds
@@ -10352,12 +10408,13 @@ function lphMonkey(dt){
     _lphB.copy(M2.aim).sub(head); _lphB.y = 0; const l = _lphB.length() || 1; _lphB.multiplyScalar(sz*0.35/l);
     head.add(_lphB);
     M2.prop.position.copy(MKE.hand).lerp(head, lift*lift*(3 - 2*lift));
-    M2.prop.scale.setScalar(sz*0.2); M2.prop.lookAt(M2.aim); M2.prop.visible = true;
+    M2.prop.scale.setScalar(sz*0.2); M2.prop.lookAt(M2.aim); M2.prop.visible = true; MKE.camLift = lift;
 }
 function lphStep(dt){
     lphInit();
     if(LPH.on && (REC.on || APP !== 'play')) lphClose();
     LPH.k += ((LPH.on ? 1 : 0) - LPH.k)*Math.min(1, dt*7); if(!LPH.on && LPH.k < 0.01) LPH.k = 0;
+    if(LPH.youFlashT > 0) LPH.youFlashT -= dt;
     if(LPH.lightT > 0){ LPH.lightT -= dt; LPH.light.intensity *= Math.exp(-dt*16); if(LPH.lightT <= 0) LPH.light.intensity = 0; }
     if(LPH.thumbT > 0 && (LPH.thumbT -= dt) <= 0){ const t = document.getElementById('lph-thumb'); if(t) t.classList.remove('on'); }
     lphMonkey(dt);
