@@ -1218,6 +1218,16 @@ const GLS = {
     obeyed:0, ignored:0, answered:0, invented:0, spoken:0, lastCmd:'',
 };
 const PR = { e:null, blend:0, ry:0, lastYaw:0 };
+// [MINDS] emu body language (passed on by watching) and the monkey's own gestures — the code is in the MINDS block near the end
+const DSP_K = ['tilt', 'strut', 'warn', 'invite', 'settle'];
+const DSP_DUR = { tilt:2.6, strut:3.4, warn:2.4, invite:3.6, settle:8 };
+const DSP_TXT = { tilt:'head-tilting at', strut:'strutting for', warn:'warning off', invite:'inviting', settle:'settling beside' };
+const DSP_VAR = { tilt:['sway', 'deep tilt', 'tilt-and-peck'], strut:['high-step', 'wing-pump', 'neck-pump'], warn:['stomp', 'neck-swing', 'puff-up'],
+    invite:['bow-bob', 'head-circle', 'low sweep'], settle:['preen', 'chin-down', 'slow blink'] };
+const DSP_MEANT = { tilt:'a question', strut:'showing off', warn:'a warning', invite:'an invitation', settle:'a sign to settle down' };
+const MK_GEST_AS = { wave:'invite', bow:'settle', bob:'tilt' };                // how an emu reads his non-emu gestures
+const MK_EMOTE_AS = { bow:'bow', wave:'wave', beckon:'invite', threaten:'warn', sit:'settle' };   // your emotes, as he files them
+const MD_V = new THREE.Vector3(), MD_V2 = new THREE.Vector3(), MD_SHR = new Map();
 if(M.recordSecs === undefined) M.recordSecs = 20;
 M.ropeOn = 1;                                                                    // the rope is always on (no switch)
 if(M.ropeHold === undefined) M.ropeHold = 170;                                 // touch the right pad and keep your thumb still this long: the rope goes out; hold to swing, let go to drop. Drag right away = just look. 0 = fires on touch
@@ -5288,6 +5298,7 @@ function reseatMonkey(){
     if(MKE.mount) monkeyDismount('quiet');
     stkUnride(MKE); for(let i = STK.flights.length - 1; i >= 0; i--) if(STK.flights[i].o === MKE) STK.flights.splice(i, 1);
     MKE.cmd = null; GLS.utter = null; GLS.said = null;
+    if(MKE.mind){ MKE.mind.go = null; MKE.mind.gest = null; MKE.mind.gestPend = null; }
     MKE.emuNear.clear(); MKE.emuTgt = null; MKE.emuT = 0; MKE.emuCD = 8; MKE.shyT = 0; MKE.baitT = 15;
     monkeyDropRope(true); MKE.latch = null; MKE.ride = null; MKE.blind = 0;
     mkSyncSize();
@@ -5351,6 +5362,7 @@ function monkeyHighFive(){
     if(MKE.flare > 0) MKE.flare = Math.max(0.01, MKE.flare - MK.hiFlareCut);
     MKE.glow = 1;
     if(MKE.state === 'SPIRAL' && MK.hiSave) monkeyRecover(true);
+    mkSpotNote(MKE.pos.x, MKE.pos.y - MKE.halfH, MKE.pos.z, 0.08);          // [MINDS] good things happen here
     player.vel.multiplyScalar(1 - MK.hiDrag); player.vel.y += MK.hiKick;
     if(MK.hiRelease && grapple.trackTarget === MKE) releaseGrapple();
     for(let i = 0, n = Math.round(14*MK.smokeScale); i < n; i++) mkPuff(MKE.hand, _mkV.set((Math.random()-0.5)*40, 14 + Math.random()*20, (Math.random()-0.5)*40), 0.8);
@@ -5528,7 +5540,7 @@ function monkeyThink(){
         const nerve = 1 - 0.7*MKT.timid + 0.3*MKT.bold;                  // timid: hangs back unless the titan is right on you
         if(ti && MKE.logic > 0.1 && (bd < 500*S || mkHash(Math.floor(MKE.time/5), 81) < nerve)){ intent = 'TITAN'; target = ti; }
         else if(mkEmuWant(false)){ intent = 'EMU'; target = MKE.mount || MKE.emuTgt; }
-        else intent = 'BUDDY';
+        else intent = mkOutWant() ? 'WANDER' : 'BUDDY';                // [MINDS] or off on his own for a bit
         if(MKE.state === 'MOUNT' && intent === 'TITAN') monkeyDismount('hop');      // off the bird, onto the titan
     }
     if(MKE.cmd){                                                         // something you drew with the blade (and he chose to listen)
@@ -5541,6 +5553,7 @@ function monkeyThink(){
     }
     if(MKE.pr && MKE.pr.k){ if(intent === 'BUDDY' || intent === 'PRANK') intent = 'PRANK'; else mkPrankEnd(MKE.pr, false); }
     MKE.intent = intent; MKE.target = target;
+    if(intent !== 'WANDER' && MKE.mind && MKE.mind.go) mkOutEnd(false);
 }
 // a spot beside you, a little ahead of where you're going (also where a steady emu ride heads)
 function mkBuddySpot(){
@@ -5552,6 +5565,7 @@ function mkBuddySpot(){
 function monkeyGoal(){
     const S = WORLD.scale, ep = Math.floor(MKE.time/9);
     if(MKE.intent === 'PRANK') return mkPrankGoal();
+    if(MKE.intent === 'WANDER') return mkOutGoal();
     if(MKE.intent === 'HUNT') return _mkF.copy(player.pos);
     if(MKE.intent === 'TITAN' && MKE.target) return _mkF.copy(MKE.target.pos);
     if(MKE.intent === 'BUDDY') return mkBuddySpot();
@@ -5730,7 +5744,7 @@ function monkeyTravel(dt, goal){
     const hl = Math.hypot(MKE.hx, MKE.hz) || 1; MKE.hx /= hl; MKE.hz /= hl;
     const slow = intent === 'FRIEND' ? THREE.MathUtils.clamp((dist - MK.keepAway*S)/(MK.keepAway*S), 0, 1)
         : intent === 'BUDDY' ? THREE.MathUtils.clamp((dist - MK.followDist*S*0.4)/(MK.followDist*S*0.6), 0, 1)
-        : intent === 'COME' ? THREE.MathUtils.clamp((dist - 20*S)/(60*S), 0, 1) : intent === 'PRANK' ? THREE.MathUtils.clamp((dist - MK.size)/(MK.size*3), 0, 1) : intent === 'STAY' ? 0 : 1;
+        : intent === 'COME' ? THREE.MathUtils.clamp((dist - 20*S)/(60*S), 0, 1) : intent === 'PRANK' ? THREE.MathUtils.clamp((dist - MK.size)/(MK.size*3), 0, 1) : intent === 'STAY' ? 0 : intent === 'WANDER' ? THREE.MathUtils.clamp((dist - 40*S)/(90*S), 0, 1) : 1;
     const tumbling = MKE.tumble > 0;
 
     // rope: straight at a titan / you when it's hunting them, otherwise tree to tree
@@ -5764,7 +5778,7 @@ function monkeyTravel(dt, goal){
     }
     const acc = (MKE.grounded ? M.accelGround : M.accelAir)*MK.accelScale*slow*(tumbling ? 0 : 1)*stkSpd(MKE);
     v.x += MKE.hx*acc*dt; v.z += MKE.hz*acc*dt;
-    if((intent === 'EMU' || intent === 'COME' || intent === 'STAY' || intent === 'GOTO' || intent === 'PRANK') && !tumbling && !R.active){   // on foot to a spot (a bird, you, here): bleed off the speed he carried in
+    if((intent === 'EMU' || intent === 'COME' || intent === 'STAY' || intent === 'GOTO' || intent === 'PRANK' || intent === 'WANDER') && !tumbling && !R.active){   // on foot to a spot (a bird, you, here): bleed off the speed he carried in
         const want = intent === 'STAY' ? 0 : Math.min(M.maxSpeed*MK.speedCap*stkSpd(MKE), dist*1.2 + (intent === 'EMU' ? 40 : 0)), k = Math.min(1, dt*(MKE.grounded ? 6 : 1.5));
         v.x += (dx*want - v.x)*k; v.z += (dz*want - v.z)*k;
     }
@@ -5989,6 +6003,7 @@ function monkeyPose(dt, spiral, feet){
         }
     }
     if(MKE.camLift > 0.01){ const e = MKE.camLift*MKE.camLift*(3 - 2*MKE.camLift); P.aL += (-1.8 - P.aL)*e; P.aR += (-1.8 - P.aR)*e; P.wv *= 1 - e; }   // [CAMERA] both hands bring it up to his face
+    if(MKE.mind && MKE.mind.gest && !spiral && MKE.tumble <= 0 && !roped && MKE.state !== 'LATCH' && MKE.state !== 'RIDE') mkGestPose(P);   // [MINDS]
     if(MKE.custom) mkRigApply(P);
     else { A.armL.rotation.x = P.aL; A.armR.rotation.x = P.aR; A.legL.rotation.x = P.lL; A.legR.rotation.x = P.lR; }
     A.tail.rotation.x = 0.5 + Math.sin(MKE.gait*0.5)*0.25*MKE.chaos;
@@ -6069,6 +6084,7 @@ function updateMonkey(dt){
     }
     MKE.thinkAcc += dt;
     if(MKE.thinkAcc >= MK.think){ MKE.thinkAcc = 0; monkeyThink(); }
+    mkMindStep(dt);                                                      // [MINDS] outings, gestures, his tastes
 
     const wasG = MKE.grounded, pvy = MKE.vel.y;
     if(MKE.state === 'SPIRAL'){
@@ -6083,7 +6099,8 @@ function updateMonkey(dt){
     else {
         monkeyTravel(dt, monkeyGoal());
         const sx = MKE.vel.x, sz = MKE.vel.z;
-        const faceT = (MKE.intent === 'FRIEND' || MKE.intent === 'BUDDY' || MKE.intent === 'COME' || MKE.intent === 'STAY' || (MKE.intent === 'PRANK' && !(MKE.pr && MKE.pr.k === 'EMU'))) && MKE.tumble <= 0 && Math.hypot(player.pos.x - MKE.pos.x, player.pos.z - MKE.pos.z) < MK.hiReach*5*WORLD.scale ? Math.atan2(player.pos.x - MKE.pos.x, player.pos.z - MKE.pos.z)
+        const fa = mkFaceAt();
+        const faceT = fa !== null ? fa : (MKE.intent === 'FRIEND' || MKE.intent === 'BUDDY' || MKE.intent === 'COME' || MKE.intent === 'STAY' || (MKE.intent === 'PRANK' && !(MKE.pr && MKE.pr.k === 'EMU'))) && MKE.tumble <= 0 && Math.hypot(player.pos.x - MKE.pos.x, player.pos.z - MKE.pos.z) < MK.hiReach*5*WORLD.scale ? Math.atan2(player.pos.x - MKE.pos.x, player.pos.z - MKE.pos.z)
             : (sx*sx + sz*sz > 100 ? Math.atan2(sx, sz) : MKE.face);
         MKE.face = mkWrap(MKE.face + mkWrap(faceT - MKE.face)*Math.min(1, dt*6));
     }
@@ -6599,11 +6616,37 @@ function emUpdate(e, dt){
             }
         }
     }
+    // ── [MINDS] body language: a display in its own style to whatever has its attention; watchers may take it up ──
+    {
+        const dFree = !e.ride && e.panic <= 0 && e.tumble <= 0 && !chasing && !e.carry && !e.goto && !(e.stayT > 0) && e.danceT <= 0 && e.napT <= 0 && (e.swim || 0) < 0.3 && !stkHeld(e);
+        const D = emDspStep(e, dt, dFree);
+        if(D){
+            const A = D.to, ax = A.ap ? A.ap.x : p.x, az = A.ap ? A.ap.z : p.z, td = Math.hypot(ax - p.x, az - p.z), base = 60*S*B.speed*EM.speed;
+            const face = () => { tx = p.x + (ax - p.x)*0.001; tz = p.z + (az - p.z)*0.001; spd = 0; stop = 0; };
+            e.peck = 0; turn = 3.5;
+            switch(D.k){
+                case 'tilt': face(); break;
+                case 'strut': if(td > h*3.2 && td < h*14){ tx = ax; tz = az; stop = h*3; spd = 0.45*base*D.r; } else face(); break;
+                case 'warn': if(td > h*2 && td < h*6){ tx = ax; tz = az; stop = h*1.8; spd = 0.7*base; } else face();
+                    if(D.v === 0 && e.kickT <= 0 && (D.t % 0.7) < dt) e.kickT = 0.3; break;
+                case 'invite':                                               // a bow toward it, then off it goes, looking back: come on
+                    if(D.t < 1.5) face();
+                    else { let ux = p.x - ax, uz = p.z - az; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+                        const hx = e.home.x - p.x, hz = e.home.z - p.z, hl = Math.hypot(hx, hz); if(hl > 120*S){ ux = ux*0.4 + hx/hl*0.6; uz = uz*0.4 + hz/hl*0.6; }
+                        tx = p.x + ux*300; tz = p.z + uz*300; spd = 0.45*base; stop = 0; }
+                    break;
+                case 'settle': if(td > h*1.7){ tx = ax; tz = az; stop = h*1.5; spd = 0.6*base; e.dspSit = false; } else { face(); e.dspSit = true; } break;
+            }
+            if(!D.mood){ const ln = emCul(e).l[D.k]; D.mood = DSP_TXT[D.k] + ' ' + crName(A) + ' (' + DSP_VAR[D.k][D.v] + (ln ? ', ' + ln + '\u2019s way' : '') + ')'; }
+            e.mood = D.mood;
+        }
+        if(e.yld && !e.ride && e.panic <= 0){ tx = p.x + e.yld.x*300; tz = p.z + e.yld.z*300; spd = Math.max(spd, 80*S*B.speed*EM.speed); stop = 0; e.peck = 0; if(!D) e.mood = 'backing off'; }
+    }
     // ── wackiness (EM.wack): zoomies, popcorn hops, spins, stares, trips — only when nothing else has a claim on it ──
     let wkK = 0;
     {
         const W = EM.wack*(1 - 0.9*e.hush), Wk = EM_WACK[e.type] || EM_WACK.dusk, base = 60*S*B.speed*EM.speed, sp0 = Math.hypot(v.x, v.z);
-        const busy = e.ride || e.panic > 0 || e.carry || e.goto || e.stayT > 0 || e.danceT > 0 || e.napT > 0 || chasing || e.tumble > 0 || (e.swim || 0) > 0.3;
+        const busy = e.ride || e.panic > 0 || e.carry || e.goto || e.stayT > 0 || e.danceT > 0 || e.napT > 0 || chasing || e.tumble > 0 || (e.swim || 0) > 0.3 || e.dsp || e.yld;
         if(e.wk && (e.ride || e.panic > 0 || e.carry || e.goto || e.stayT > 0 || e.tumble > 0)) e.wk = null;
         if(e.wkPend){ e.wkPend.t -= dt; if(e.wkPend.t <= 0){ if(!e.wk && !busy && adult) emWkStart(e, e.wkPend.k); e.wkPend = null; } }
         if(!e.wk && adult && !busy && W > 0){
@@ -6675,11 +6718,11 @@ function emUpdate(e, dt){
         const lk = crNearestLurker(p.x, p.z);
         if(lk){ const R = lk.L.R*1.4 + 130*S;
             if(lk.d < R){ const ax = p.x - lk.L.pos.x, az = p.z - lk.L.pos.z, ad = Math.hypot(ax, az) || 1; tx = p.x + ax/ad*R; tz = p.z + az/ad*R; stop = 0;
-                spd = Math.max(spd, (lk.d < R*0.6 ? 120 : 70)*S*B.speed*EM.speed); e.peck = 0; e.wk = null; if(!e.mood) e.mood = 'keeping away from a tree'; } }
+                spd = Math.max(spd, (lk.d < R*0.6 ? 120 : 70)*S*B.speed*EM.speed); e.peck = 0; e.wk = null; e.dsp = null; e.dspSit = false; if(!e.mood) e.mood = 'keeping away from a tree'; } }
         if(!chasing && !e.carry && e.hush < 0.4 && EM.kick > 0){
             const tg = crGrudgeRoamer(e, 520*S);
             if(tg && tg.g > 0.42 && B.bold > 0.35){                    // squabble: at it, wings out, a kick, then off
-                const r = tg.r, reach = r.rad*0.8 + h*0.35; e.sqOn = true; e.wk = null;
+                const r = tg.r, reach = r.rad*0.8 + h*0.35; e.sqOn = true; e.wk = null; e.dsp = null; e.dspSit = false;
                 tx = r.pos.x; tz = r.pos.z; stop = 0; spd = 150*S*B.speed*EM.speed; turn = 5; e.peck = 0; chasing = true; e.mood = 'squabbling with ' + r.tag;
                 if(tg.d < reach + h*0.15 && e.kickCD <= 0){
                     const kk = 40*B.kick, l = tg.d || 1; e.kickT = 0.35; e.kickCD = 1.6;
@@ -6792,6 +6835,10 @@ function emUpdate(e, dt){
         if(Math.abs(o.pos.x - p.x) < mr && Math.abs(o.pos.z - p.z) < mr) e.near.set(o, (e.near.get(o) || 0) + dt);
     }
     if(MKE.on && Math.hypot(MKE.pos.x - p.x, MKE.pos.z - p.z) < 260*S) MKE.emuNear.set(e, (MKE.emuNear.get(e) || 0) + dt);   // settles near ~8 s when he hangs around one
+    if(MKE.on && MKE.built && adult){                                         // [MINDS] an emu he knows, after a while apart: they greet
+        if(Math.hypot(MKE.pos.x - p.x, MKE.pos.z - p.z) < 300*S){ if((e.mkAway || 0) > 45 && mkFamOf(e) > 0.2 && MKE.flare <= 0) mkGreet(e); e.mkAway = 0; }
+        else e.mkAway = (e.mkAway || 0) + dt;
+    }
     // eggs: calm adults that have had company lay one now and then (up to the max)
     if(adult && EM.breed && !e.ride && e.panic <= 0 && e.tumble <= 0){
         e.layT -= dt*(DAY.on ? 0.6 + 1.2*DK.dark : 1);                        // [DAY] most eggs come at night
@@ -6829,14 +6876,15 @@ function emPose(e, dt){
     e.lean += (lt - e.lean)*Math.min(1, dt*7); if(ridden) e.roll = rt; else e.roll += (rt - e.roll)*Math.min(1, dt*8);
     e.sq += (0 - e.sq)*Math.min(1, dt*9);
     const squash = e.sq, lie = e.lie;
-    e.sit += ((e.napT > 0 && e.grounded ? 1 : 0) - e.sit)*Math.min(1, dt*(e.napT > 0 ? 2.2 : 5)); const sit = e.sit;
+    const sitOn = e.napT > 0 || !!(e.dsp && e.dspSit);
+    e.sit += ((sitOn && e.grounded ? 1 : 0) - e.sit)*Math.min(1, dt*(sitOn ? 2.2 : 5)); const sit = e.sit;
     // wings
-    const flapT = (e.sqOn || wkk === 'zoom' || wkk === 'hop' || wkk === 'spin' || (wkk === 'trip' && e.wk.tp < 2) || e.panic > 0 || e.danceT > 0 || e.ruffleT > 0 || (e.ride && (e.ride.mode === 'BUCK' || e.ride.mode === 'BOLT')) || (ridden && !e.grounded)) ? 1 : 0;
+    const flapT = (e.sqOn || wkk === 'zoom' || wkk === 'hop' || wkk === 'spin' || (wkk === 'trip' && e.wk.tp < 2) || e.panic > 0 || e.danceT > 0 || e.ruffleT > 0 || (e.ride && (e.ride.mode === 'BUCK' || e.ride.mode === 'BOLT')) || (ridden && !e.grounded) || (e.dsp && (e.dsp.k === 'strut' || e.dsp.k === 'warn'))) ? 1 : 0;
     e.flap += (flapT - e.flap)*Math.min(1, dt*(flapT ? 14 : 5));
     const wf = e.flap*(0.85 + 0.5*Math.sin(T*(e.ruffleT > 0 ? 40 : 26)));
     m.wings[0].rotation.z = 0.3 + wf; m.wings[1].rotation.z = -(0.3 + wf);
     // idle fidgets, when it's just standing there
-    const idle = !moving && e.grounded && !wkk && e.panic <= 0 && e.danceT <= 0 && e.napT <= 0 && !e.ride && e.tumble <= 0 && !e.peck;
+    const idle = !moving && e.grounded && !wkk && e.panic <= 0 && e.danceT <= 0 && e.napT <= 0 && !e.ride && e.tumble <= 0 && !e.peck && !e.dsp;
     const K = e.ruffleT > 0 ? 'ruffle' : idle ? ['look', 'preen', 'bob', 'one', 'look'][Math.floor(emHash(Math.floor(T/4.5), e.off | 0)*5)] : '';
     // legs
     const L = m.legs;
@@ -6847,6 +6895,7 @@ function emPose(e, dt){
     if(wkk === 'spin' || wkk === 'dizzy'){ a0 = Math.sin(T*18)*0.5; a1 = -a0; k0 = 0.4; k1 = 0.4; }
     if(lie > 0.01){ const tw = Math.sin(T*18)*0.5*(e.wk && e.wk.tp === 2 ? 1 : 0.3); a0 = emMix(a0, tw, lie); a1 = emMix(a1, -tw, lie); k0 = emMix(k0, 0.8, lie); k1 = emMix(k1, 0.8, lie); }
     if(sit > 0.01){ a0 = emMix(a0, -1.45, sit); a1 = emMix(a1, -1.45, sit); k0 = emMix(k0, 2.5, sit); k1 = emMix(k1, 2.5, sit); }
+    if(e.dsp && e.dsp.k === 'strut' && e.dsp.v === 0){ const q = Math.sin(e.dsp.t*7*e.dsp.r + e.dsp.ph)*0.7*e.dsp.a; a0 = q; a1 = -q; k0 = Math.max(0, q)*1.6; k1 = Math.max(0, -q)*1.6; }   // [MINDS] high-step
     if(e.kickT > 0){ const kk = Math.sin(Math.PI*(1 - e.kickT/0.35)); a0 = -1.5*kk; k0 = 0.2; }
     const kl = Math.min(1, dt*28);
     L[0].hip.rotation.x += (a0 - L[0].hip.rotation.x)*kl; L[1].hip.rotation.x += (a1 - L[1].hip.rotation.x)*kl;
@@ -6869,6 +6918,24 @@ function emPose(e, dt){
     if(e.att && e.att.has){ const aw = emuAttW(e, K, wkk, moving);
         if(aw > 0){ const A = e.att, adx = A.x - p.x, adz = A.z - p.z, rel = emClamp(mkWrap(Math.atan2(adx, adz) - e.yaw), -1.9, 1.9), up = emClamp(Math.atan2(A.y - (p.y + h*1.15), Math.hypot(adx, adz) + 1), -0.6, 1.0);
             ny = emMix(ny, rel*0.55, aw); hy = emMix(hy, rel*0.45, aw); nx = emMix(nx, nx - up*0.45, aw); hx = emMix(hx, hx - up*0.6, aw); } }
+    // [MINDS] a display takes the neck, head and wings: aimed at who it's for, in this emu's own size, tempo and variant
+    let dW = -1, dBS = 1;
+    if(e.dsp){
+        const D = e.dsp, a = D.a, t = D.t, s = f => Math.sin(t*f*D.r + D.ph), A = D.to;
+        const env = Math.max(0, Math.min(1, t/0.3, (D.dur - t)/0.4));
+        const rel = A && A.ap ? emClamp(mkWrap(Math.atan2(A.ap.x - p.x, A.ap.z - p.z) - e.yaw), -1.6, 1.6) : 0;
+        let Nx = nx, Ny = rel*0.55, Hx = 0, Hy = rel*0.4, Hz = 0;
+        switch(D.k){
+            case 'tilt': Nx = -0.1; Hz = D.v === 1 ? 0.7*a : 0.55*a*s(2.4); if(D.v === 2 && (t % 1.8) > 1.45) Hx = 0.6; break;
+            case 'strut': Nx = -0.3 + (D.v === 2 ? 0.35*Math.max(0, s(5)) : 0); Hx = 0.15; dW = D.v === 1 ? 0.5 + 0.9*a*Math.max(0, s(4)) : 0.55*a + 0.1*s(18); dBS = 1 + 0.08*a; break;
+            case 'warn': Nx = 1.05 + 0.15*a; Hx = -0.5; Ny = rel*0.4 + (D.v === 1 ? 0.6*a*s(4) : 0); Hy = rel*0.3; dW = 0.95*a + 0.08*s(30); dBS = D.v === 2 ? 1 + 0.16*a : 1.05; break;
+            case 'invite': if(t < 1.5){ Nx = D.v === 2 ? 1.25*Math.max(0, s(2.2)) : 0.2 + 0.95*a*Math.max(0, s(3.2)); if(D.v === 1){ Ny += 0.5*s(3); Hz = 0.4*Math.cos(t*3*D.r); } } else Ny = rel*0.5; break;
+            case 'settle': Nx = D.v === 1 ? 0.65 : 0.2; if(D.v === 0 && (t % 5) > 3.6){ Ny = 1.2; Nx = 0.9; Hx = 0.3*s(6); } if(D.v === 2) Hx = 0.25*Math.max(0, s(1.2)); break;
+        }
+        nx = emMix(nx, Nx, env); ny = emMix(ny, Ny, env); hx = emMix(hx, Hx, env); hy = emMix(hy, Hy, env); hz = emMix(hz, Hz, env);
+        if(dW >= 0) dW *= env;
+        dBS = 1 + (dBS - 1)*env;
+    }
     nx += e.hush*0.3;                                                     // heads down near a colossal
     if(e.sqOn){ nx = 0.7; hz = Math.sin(T*9)*0.25; }
     if(e.kickT > 0 && !wkk){ nx = 0.9; }
@@ -6885,6 +6952,8 @@ function emPose(e, dt){
     m.body.rotation.x = buck ? Math.sin(EMS.time*11)*0.45 : 0; m.body.rotation.z = wob; m.body.rotation.y = moving ? sg*0.06 : 0;
     m.body.scale.set(1 + squash*0.3, (1 - squash*0.45)*(1 + Math.sin(T*2.1)*0.012), 1 + squash*0.3);
     if(K === 'ruffle') m.body.scale.x *= 1 + Math.sin(T*40)*0.05;
+    if(dBS !== 1){ m.body.scale.x *= dBS; m.body.scale.z *= dBS; }
+    if(dW >= 0){ m.wings[0].rotation.z = 0.3 + dW; m.wings[1].rotation.z = -(0.3 + dW); }
     // blob shadow under it, shrinking and fading as it leaves the ground
     const gyS = floorY(p.x, p.z), hh = emClamp((p.y - gyS)/(h*2), 0, 0.8);
     m.shadow.visible = swimK < 0.3;
@@ -6997,6 +7066,7 @@ function updateEmus(dt){
         if(g.t <= 0){
             const c = emMake(g.genes.type, g.genes.col, g.genes.tr, g.pos.x, g.pos.z, 0);
             c.mother = EMS.list.includes(g.mother) ? g.mother : null; c.home = g.mother ? g.mother.home : { x:g.pos.x, z:g.pos.z };
+            emCulInherit(c, c.mother || emNearestAdult(c));                    // [MINDS] born into its flock's ways
             EMS.group.remove(g.mesh); EMS.eggs.splice(i, 1); EMS.hatched++;
             emToast('a chick hatched: ' + c.name);
         }
@@ -7504,6 +7574,7 @@ function glTalk(word){
     GLS.lex[word].w = Math.min(3, GLS.lex[word].w + 0.6);
     MKE.vel.y = Math.max(MKE.vel.y, 60);                                  // a happy hop: you used his word
     glSpeak([word, word], 'ack');
+    mkHeardWord(word);                                                    // [MINDS] and if it means something to him, off he goes
 }
 // the words you use rub off on him, slowly
 const GL_LEAN = { bold:['bold', 1], cautious:['timid', 1], bouncy:['playful', 1], light:['playful', 0.6], sticky:['curious', 1], heavy:['playful', -0.6],
@@ -7537,11 +7608,11 @@ function glPick(list, salt){
     for(let i = 0; i < list.length; i++){ r -= ws[i]; if(r <= 0) return list[i].slice(); }
     return list[0].slice();
 }
-function glMutant(topic){                                                 // a word bends: two of his shapes blended, a little warped
+function glMutant(topic, wa, wb){                                         // a word bends: two of his shapes blended, a little warped ([MINDS] wa/wb: blend these two of his)
     const keys = Object.keys(GLS.lex).filter(w => GL_SHAPES[w] && GL_SHAPES[w].length === 1);
     const h = mkHash(GLS.mutN*7 + GLS.spoken, 53), h2 = mkHash(GLS.mutN*7 + GLS.spoken, 54);
-    const A = glResample(glShape(keys[Math.floor(h*keys.length)])[0].map(p => ({ x:p[0], y:-p[1] })), 32).P;
-    const B = glResample(glShape(keys[Math.floor(h2*keys.length)])[0].map(p => ({ x:p[0], y:-p[1] })), 32).P;
+    const A = glResample((wa ? glShape(wa)[0] : glShape(keys[Math.floor(h*keys.length)])[0]).map(p => ({ x:p[0], y:-p[1] })), 32).P;
+    const B = glResample((wb ? glShape(wb)[0] : glShape(keys[Math.floor(h2*keys.length)])[0]).map(p => ({ x:p[0], y:-p[1] })), 32).P;
     let pts = null;
     for(let tries = 0; tries < 5 && !pts; tries++){                       // a new word has to look new: not just a sloppy circle or square
         const t = 0.3 + 0.4*mkHash(GLS.mutN*5 + tries, 55), warp = (0.2 + mkHash(GLS.mutN*5 + tries, 56)*0.5)*(1 + tries*0.5);
@@ -7553,7 +7624,7 @@ function glMutant(topic){                                                 // a w
     const id = 'w' + (++GLS.mutN);
     GLS.lex[id] = { w:0.7, pts, topic }; GLS.invented++;
     const muts = Object.keys(GLS.lex).filter(w => GLS.lex[w].pts);         // keep his own vocabulary small
-    if(muts.length > 12){ muts.sort((a, b) => GLS.lex[a].w - GLS.lex[b].w); delete GLS.lex[muts[0]]; }
+    if(muts.length > 16){ const keep = w => GLS.lex[w].w + (GLS.lex[w].about ? 0.5 : 0); muts.sort((a, b) => keep(a) - keep(b)); delete GLS.lex[muts[0] === id ? muts[1] : muts[0]]; }   // [MINDS] words that mean something hold on
     return id;
 }
 function glCompose(topic){
@@ -7586,6 +7657,7 @@ function glSpeak(words, why){
     for(const w in GLS.lex){ const m = GLS.lex[w]; if(m.pts && m.w < 0.15) delete GLS.lex[w]; }
 }
 function glSpeakNow(){
+    if(mkSpeakAbout()) return;                                            // [MINDS] something on his mind: its word
     const topic = glTopic(), s = glCompose(topic);
     // wound up (or just playful) he can put a word on YOU: draw it at you and you wear it for a bit
     const ph = s.find(w => GL_PHYS[w]);
@@ -7810,11 +7882,11 @@ function updateGlyphs(dt){
     if(GLS.purgeT > 2){ GLS.purgeT = 0; for(const id in GLS.tags){ const o = GLS.tags[id].o; if(bKind(o) !== 'static' && !bAlive(o)) stkUntag(id); } }
     glInkStep(dt); glOverlayStep(dt);
 }
-function glLexSave(){ const o = {}; for(const w in GLS.lex){ const m = GLS.lex[w]; o[w] = m.pts ? { w:+m.w.toFixed(3), topic:m.topic, pts:m.pts.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)]) } : { w:+m.w.toFixed(3) }; }
+function glLexSave(){ const o = {}; for(const w in GLS.lex){ const m = GLS.lex[w]; o[w] = m.pts ? { w:+m.w.toFixed(3), topic:m.topic, about:m.about || undefined, n:m.n || undefined, pts:m.pts.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)]) } : { w:+m.w.toFixed(3) }; }
     return { lex:o, mutN:GLS.mutN, heard:GLS.heard, tags:stkTagSave(), tagN:GLS.tagN, lean:GLS.lean }; }
 function glLexLoad(d){
     if(!d || !d.lex) return;
-    for(const w in d.lex){ const m = d.lex[w]; if(!m || typeof m.w !== 'number') continue; if(m.pts && Array.isArray(m.pts)) GLS.lex[w] = { w:m.w, topic:m.topic, pts:m.pts }; else if(GLS.lex[w]) GLS.lex[w].w = m.w; }
+    for(const w in d.lex){ const m = d.lex[w]; if(!m || typeof m.w !== 'number') continue; if(m.pts && Array.isArray(m.pts)){ GLS.lex[w] = { w:m.w, topic:m.topic, pts:m.pts }; if(typeof m.about === 'string') GLS.lex[w].about = m.about; if(Number.isFinite(m.n)) GLS.lex[w].n = m.n; } else if(GLS.lex[w]) GLS.lex[w].w = m.w; }
     if(typeof d.mutN === 'number') GLS.mutN = d.mutN;
     if(Array.isArray(d.heard)) GLS.heard = d.heard.slice(-8);
     if(typeof d.tagN === 'number') GLS.tagN = d.tagN;
@@ -7890,12 +7962,18 @@ function glHisTag(){
     if(!GL.on || !MKE.on || !MKE.built || MKE.flare > 0 || MKE.agit > 0.5 || MKE.state !== 'GO' || MKE.cmd) return;
     const words = Object.keys(GLS.lex).filter(w => GLS.lex[w].pts && GLS.lex[w].w > 0.5 && !GLS.tags[w]);
     if(!words.length) return;
-    const S = WORLD.scale, word = words[Math.floor(mkHash(GLS.spoken, 72)*words.length)];
+    const S = WORLD.scale; let word = words[Math.floor(mkHash(GLS.spoken, 72)*words.length)];
     let o = null, at = null, bd = 520*S;
     for(const s of staticsNear(MKE.pos.x, MKE.pos.z, 520*S)){ const d = Math.hypot(s.x - MKE.pos.x, s.z - MKE.pos.z); if(d < bd){ bd = d; o = s; } }
     if(o){ const dx = MKE.pos.x - o.x, dz = MKE.pos.z - o.z; at = { p:{ y:MKE.pos.y }, n:Math.abs(dx)/(o.hw || 1) > Math.abs(dz)/(o.hd || 1) ? { x:Math.sign(dx), z:0 } : { x:0, z:Math.sign(dz) } }; }
     else { for(const e of EMS.list){ const d = MKE.pos.distanceTo(e.pos); if(d < 400*S && !stkHeld(e)){ o = e; break; } } }
     if(!o) return;
+    {   // [MINDS] his tag says what it is to him: the emu's word, or the word for his spot
+        let key = o.kind === 'emu' ? mkKeyOf(o) : null;
+        if(!key && MKE.mind){ for(const s of MKE.mind.spots) if(Math.hypot(s.x - MKE.pos.x, s.z - MKE.pos.z) < 400*S){ key = mkKeyOf(s); break; } }
+        const w2 = key ? mkWordFor(key, glTopic(), true) : null;
+        if(w2 && GLS.lex[w2] && GLS.lex[w2].pts) word = w2;
+    }
     stkTag(o, GLS.lex[word].pts, { his:true, word, at });
     showToast('he tagged ' + (o.tree ? 'a tree' : bKind(o) === 'static' ? 'a pillar' : 'an emu'));
     glSpeak([word], 'ack');
@@ -7961,6 +8039,7 @@ function emoteEnd(){
 }
 function emoteReact(name){                                        // what the world makes of it (once, a moment in)
     const p = player.pos, near = (o, r) => Math.hypot(o.x - p.x, o.z - p.z) < r;
+    mkSawEmote(name);                                                  // [MINDS]
     if(CRE_READY) crEvent(name === 'point' ? 'point' : 'emote', name === 'point' ? EMO.aim.x : p.x, name === 'point' ? EMO.aim.y : p.y, name === 'point' ? EMO.aim.z : p.z, name === 'threaten' ? 1.6 : 1.2, YOU);
     if(name === 'bow'){
         if(CRE_READY) for(const r of CR.roam) if(near(r.pos, 700) && !stkHeld(r) && r.st !== 'rite' && r.st !== 'confront'){ easeGrudge(r, YOU, 0.2); r.st = 'bow'; r.stT = 2.5 + Math.random(); }
@@ -9419,6 +9498,7 @@ function ftChillStep(dt){
     const himUp = STK.links.some(l => l.rider === MKE && l.mount === seat) || (Math.hypot(MKE.pos.x - seat.x, MKE.pos.z - seat.z) < Math.max(seat.hw, seat.hd) + 60 && Math.abs(MKE.pos.y - MKE.halfH - seat.topY) < 20);
     if(himUp){                                                            // the two of you, quiet: that's the bond
         MKE.bond = Math.min(1, MKE.bond + FT_CFG.chillBond*dt); MKE.agit = Math.max(0, MKE.agit - 0.02*dt); MKE.lastHi = MKE.time;
+        mkSpotNote(seat.x, seat.topY, seat.z, 0.03*dt);                     // [MINDS] up here with you: a place of his
         if(FT.chillToast !== seat){ FT.chillToast = seat; showToast('he came up to sit with you'); }
         return;
     }
@@ -10576,7 +10656,7 @@ function topGrudge(a, maxD){                                   // the strongest 
     for(const r of REL.values()) if(r.a === a) take(r.b);
     return best ? { b:best, g:bg } : null;
 }
-const EV_NAMES = { emote:'you, gesturing', point:'where you pointed', blade:'a blade', birth:'a young one', treefall:'a falling tree', blast:'a blast', splash:'a splash', bonk:'a crash', kick:'a kick', topple:'a falling cairn', footfall:'a footfall', banana:'a banana', rope:'a rope', squabble:'a squabble', butt:'a headbutt' };
+const EV_NAMES = { emote:'you, gesturing', point:'where you pointed', blade:'a blade', birth:'a young one', treefall:'a falling tree', blast:'a blast', splash:'a splash', bonk:'a crash', kick:'a kick', topple:'a falling cairn', footfall:'a footfall', banana:'a banana', rope:'a rope', squabble:'a squabble', butt:'a headbutt', display:'a display' };
 function crName(x){
     if(!x) return 'nothing'; if(x === YOU) return 'you';
     switch(x.kind){ case 'emu': return x.name; case 'roamer': return x.tag || 'a roamer'; case 'colossal': return 'the colossal'; case 'lurker': return 'a tree';
@@ -10615,10 +10695,11 @@ const ATT_W = {
     roamer:   { you:0.9,  monkey:0.9, emu:0.55, roamer:0.75, colossal:1.5, titan:1.3, lurker:0.2,  monument:0.3,  event:1.0, banana:1.2 },
     colossal: { you:0.45, monkey:0.4, emu:0.2,  roamer:0.35, colossal:1.2, titan:0.9, lurker:0.3,  monument:1.0,  event:0.5, banana:0.15 },
     lurker:   { you:1.15, monkey:0.9, emu:0.35, roamer:0.55, colossal:0.8, titan:0.6, lurker:0.15, monument:0.25, event:1.0, banana:0.5 },
+    monkey:   { you:0.6,  monkey:0,   emu:1.0,  roamer:1.0,  colossal:1.4, titan:0.8, lurker:0.9,  monument:0.35, event:1.5, banana:0.9 },   // [MINDS]
 };
-const ATT_SPAN = { emu:4, roamer:8, colossal:45, lurker:26 };          // seconds of looking before it's bored of that one thing
-const ATT_RANGE = { emu:1100, roamer:1300, colossal:4500, lurker:2600 };
-const ATT_TICK = { emu:[0.35, 0.7], roamer:[0.5, 1.1], colossal:[3, 6], lurker:[1, 2] };
+const ATT_SPAN = { emu:4, roamer:8, colossal:45, lurker:26, monkey:7 };          // seconds of looking before it's bored of that one thing
+const ATT_RANGE = { emu:1100, roamer:1300, colossal:4500, lurker:2600, monkey:1800 };
+const ATT_TICK = { emu:[0.35, 0.7], roamer:[0.5, 1.1], colossal:[3, 6], lurker:[1, 2], monkey:[0.7, 1.4] };
 function attInit(o){ o.att = { ref:null, has:false, kind:'', size:0, score:0, x:0, y:0, z:0 }; o.bore = new Map(); o.attT = cr()*0.5; if(!o.hp) o.hp = o.ap || new V3(); if(!o.ap) o.ap = o.hp; }
 function attBuild(){
     const C = CR.cand; let n = 0;
@@ -10651,6 +10732,7 @@ function attChoose(o){
         s *= 1 - (o.bore.get(ref.uid) || 0)*0.95;
         if(ref === A.ref) s *= 1.3;
         s *= 0.8 + 0.4*cr();
+        if(o === MONK) s *= mkLikeMul(c);                                // [MINDS] what he's into lately
         if(s > bs){ bs = s; best = c; }
     }
     if(best && bs > 0.02){ A.ref = best.ref; A.kind = best.kind; A.size = best.size; A.score = bs; A.has = true; }
@@ -10668,6 +10750,7 @@ function attStep(o, dt){
     if(b >= 1) o.attT = 0;                                      // bored of it: look for something else now
 }
 function emuAttW(e, K, wkk, moving){                            // how much an emu's head follows its attention, by what it's doing
+    if(e.dsp) return 0;                                            // [MINDS] a display aims the head itself
     if(e.ride) return 0.5; if(e.peck) return 0; if(e.panic > 0) return 0.2; if(wkk === 'stare') return 1; if(wkk) return 0;
     if(e.napT > 0) return 0.25; if(K === 'preen') return 0.1; if(K) return 1; return moving ? 0.6 : 1;
 }
@@ -11980,6 +12063,7 @@ function crUpdate(dt){
     relUpdate(dt); crMemory(dt);
     attBuild();
     for(const e of EMS.list){ if(e.dead) continue; if(!e.att) attInit(e); attStep(e, dt); }
+    if(MKE.on && MKE.built){ if(!MONK.att) attInit(MONK); attStep(MONK, dt); }          // [MINDS] what's caught his eye
     if(MKE.on && MKE.built){ for(const r of CR.roam) if(r.bonkMk <= CR.t || !r.bonkMk){ const dx = MKE.pos.x - r.pos.x, dz = MKE.pos.z - r.pos.z, d = Math.hypot(dx, dz);   // the monkey barrelling into one
         if(d < r.rad + MK.size*0.3 && MKE.vel.length() > 160 && Math.abs(MKE.pos.y - r.root.position.y) < r.S){ r.bonkMk = CR.t + 1; crRoamerHit(r, -dx/(d || 1)*60, -dz/(d || 1)*60, MONK, 0.3); crEvent('bonk', r.ap.x, r.ap.y, r.ap.z, 1, MONK); } } }
     for(const g of CR.groups) crGroupStep(g, dt);
@@ -12117,13 +12201,14 @@ function lifeSnapshot(){
         const m = { p:lifeV(MKE.pos), face:MKE.face, time:MKE.time, sw:Object.assign({}, MKE.sw) };
         for(const k of MK_KEEP) m[k] = MKE[k];
         m.emuNear = [...MKE.emuNear].filter(([o]) => o && o.uid).map(([o, v]) => [o.uid, +v.toFixed(4)]);
+        m.mind = mkMindSave();                                    // [MINDS]
         S.monkey = m;
     }
     S.emus = EMS.list.filter(e => !e.dead).map(e => ({
         uid:e.uid, name:e.name, quirk:e.quirk, type:e.type, col:e.col.slice(), tr:Object.assign({}, e.tr), age:e.age,
         p:lifeV(e.pos), yaw:e.yaw, home:e.home ? { x:e.home.x, z:e.home.z } : { x:e.pos.x, z:e.pos.z },
         aff:e.aff || 0, annoy:e.annoy || 0, pace:e.pace, layT:e.layT, mother:e.mother && e.mother.uid || null,
-        near:[...e.near].filter(([o]) => o && o.uid).map(([o, v]) => [o.uid, +v.toFixed(4)]) }));
+        near:[...e.near].filter(([o]) => o && o.uid).map(([o, v]) => [o.uid, +v.toFixed(4)]), cul:emCulSave(e) }));
     S.eggs = EMS.eggs.map(g => ({ p:lifeV(g.pos), t:g.t, wob:g.wob || 0, mother:g.mother && g.mother.uid || null,
         genes:{ type:g.genes.type, col:g.genes.col.slice(), tr:Object.assign({}, g.genes.tr) } }));
     S.ems = { made:EMS.made || 0, seed:EMS.seed }; for(const k of EMS_KEEP) S.ems[k] = EMS[k] || 0;
@@ -12171,6 +12256,7 @@ function lifeApply(S){
             e.uid = d.uid; e.name = d.name; if(EM_QUIRKS[d.quirk]){ e.quirk = d.quirk; e.q = EM_QUIRKS[d.quirk]; }
             e.tr = Object.assign({}, d.tr); e.aff = lifeNum(d.aff); e.annoy = lifeNum(d.annoy); e.pace = lifeNum(d.pace) || e.pace; e.layT = lifeNum(d.layT) || e.layT;
             e.yaw = lifeNum(d.yaw); e.home = { x:d.home.x, z:d.home.z }; e.pos.y = floorY(e.pos.x, e.pos.z);
+            if(d.cul) emCulLoad(e, d.cul);                                   // [MINDS]
             const n = parseInt(String(d.uid).slice(1)); if(n > maxN) maxN = n;
         }
         for(const d of S.emus){
@@ -12237,6 +12323,7 @@ function lifeApply(S){
         MKE.pos.set(d.p[0], Math.max(d.p[1], floorY(d.p[0], d.p[2]) + MKE.halfH), d.p[2]); MKE.vel.set(0, 0, 0);
         MKE.face = lifeNum(d.face); MKE.hx = Math.sin(MKE.face); MKE.hz = Math.cos(MKE.face);
         MKE.emuNear.clear(); for(const [u, v] of d.emuNear || []){ const e = lifeFind(u); if(e && e.kind === 'emu') MKE.emuNear.set(e, v); }
+        MKE.mind = null; if(d.mind) mkMindLoad(d.mind);                // [MINDS]
     }catch(err){ fail('monkey', err); }
     // ── you ──
     if(S.player) try{
@@ -14341,6 +14428,660 @@ if(_restored) showToast('settings restored');
 restoreTerrainState().then(restoreLife);                 // [MEMORY] the world comes back after the ground does
 
 const clock = new THREE.Clock();
+// ╔══════════════════════════════════════════════════════════╗
+// ║ [MINDS] the monkey and the emus living their own lives.   ║
+// ║ Nothing here is a new system: it rides on attention,      ║
+// ║ familiarity (near / emuNear), grudges, the glyph lexicon, ║
+// ║ the pose code and the life save. Memory is small and      ║
+// ║ bounded; slow work runs on one-second ticks.               ║
+// ║  MONKEY · wanders off to look at what caught his eye,     ║
+// ║    keeps a few favourite spots and goes back to them,     ║
+// ║    goes through phases of liking certain things, and his  ║
+// ║    favourite emu sometimes tags along                     ║
+// ║  EMUS · body language: tilt · strut · warn · invite ·     ║
+// ║    settle, each in its own style (size, tempo, variant)   ║
+// ║  CULTURE · whoever watches a display may take it up,      ║
+// ║    with a twist; chicks most of all; flocks drift into    ║
+// ║    their own ways; unused habits fade, answered ones stay ║
+// ║  BETWEEN THEM · he copies emu displays, they read his     ║
+// ║    gestures (and yours, through him); both can get it     ║
+// ║    wrong                                                  ║
+// ║  WORDS · his invented glyphs get tied to what he keeps    ║
+// ║    running into, bend a little with use, and pair up into ║
+// ║    compounds; your using one sends him to what he thinks  ║
+// ║    it means                                               ║
+// ╚══════════════════════════════════════════════════════════╝
+
+// ── small helpers ──
+function mdBound(obj, n){                                          // keep only the n biggest entries of a { key:number } map
+    const ks = Object.keys(obj); if(ks.length <= n) return;
+    ks.sort((a, b) => obj[a] - obj[b]); for(let i = 0; i < ks.length - n; i++) delete obj[ks[i]];
+}
+function mdNear(x, z){ return typeof lxNear === 'function' ? lxNear(x, z) : true; }   // close enough to you that the journal would know
+
+// ══ THE MONKEY ══════════════════════════════════════════════
+function mkMind(){
+    return MKE.mind || (MKE.mind = { spots:[], spotN:0, like:{}, enc:{}, pair:{}, fam:{}, know:{ wave:1, bob:0.35, tilt:0.3 }, sty:{}, lin:{},
+        go:null, cd:35, n:0, gest:null, gestPend:null, tick:0, last:null, lastT:-99, evSeen:null });
+}
+function mkSty(k){ const M2 = mkMind(); return M2.sty[k] || (M2.sty[k] = [1, 1, Math.max(0, DSP_K.indexOf(k)) % 3]); }
+function mkLike(kind){ return (mkMind().like[kind]) || 0; }
+function mkFamOf(e){ if(!e) return 0; return Math.max(Math.min(1, (MKE.emuNear.get(e) || 0)/8), mkMind().fam[e.uid] || 0); }
+function mkFamAdd(e, a){ if(!e || !e.uid) return; const F = mkMind().fam; F[e.uid] = Math.min(1, (F[e.uid] || 0) + a); }
+function mkPal(){                                                 // the emu he's fondest of, if there is one
+    const F = mkMind().fam; let best = null, bv = 0.15;
+    for(const e of EMS.list){ if(e.dead || e.age < 1) continue; const v = F[e.uid] || 0; if(v > bv){ bv = v; best = e; } }
+    return best;
+}
+function mkLeash(){ return Math.max(500, 800 + 1200*MKT.curious - 300*MKT.timid)*WORLD.scale; }
+// attention: how interesting a thing is to HIM right now (what he's into lately, the emus he knows; you, he knows you're there)
+function mkLikeMul(c){
+    let m = 1 + 1.6*mkLike(c.kind);
+    if(c.kind === 'emu') m *= 1 + mkFamOf(c.ref);
+    else if(c.kind === 'you') m *= 0.45;
+    return m;
+}
+
+// ── keys: how he files things (one emu by name; roamers, colossals, lurkers by kind; places by place) ──
+function mkKeyOf(ref){
+    if(!ref || ref === YOU || ref === MONK) return null;
+    switch(ref.kind){
+        case 'emu': return ref.uid ? 'emu:' + ref.uid : null;
+        case 'roamer': case 'colossal': case 'lurker': return 'kind:' + ref.kind;
+        case 'monument': return 'mon:' + ref.uid;
+        case 'event': return ref.what === 'display' || ref.what === 'footfall' ? null : 'ev:' + ref.what;
+        case 'shrine': return 'shrine:' + ref.key;
+        case 'spot': return 'spot:' + ref.id;
+    }
+    return null;
+}
+function mkKeyLabel(key){
+    if(!key) return 'something';
+    if(key.indexOf('&') > 0) return key.split('&').map(mkKeyLabel).join(' and ');
+    const i = key.indexOf(':'), a = key.slice(0, i), b = key.slice(i + 1);
+    if(a === 'emu'){ const e = lifeFind(b); return e && e.name ? e.name : 'an emu he knew'; }
+    if(a === 'kind') return { roamer:'the roamers', colossal:'the colossals', lurker:'the lurkers' }[b] || b;
+    if(a === 'mon'){ const m = CR.mons.find(x => x.uid === b); return m ? m.name : 'a pillar'; }
+    if(a === 'ev') return EV_NAMES[b] || 'a noise';
+    if(a === 'shrine') return 'a shrine';
+    if(a === 'spot') return 'his spot';
+    return 'something';
+}
+function mkShrineRef(s){
+    let r = MD_SHR.get(s);
+    if(!r){ r = { kind:'shrine', key:s.key, uid:'sh:' + s.key, x:s.x, y:s.y, z:s.z, ap:new THREE.Vector3(s.x, s.y + 20, s.z) }; MD_SHR.set(s, r); }
+    return r;
+}
+function mkResolve(key){                                          // a key → something in the world right now (a kind: the nearest one)
+    if(!key) return null;
+    key = key.split('&')[0];
+    const i = key.indexOf(':'), a = key.slice(0, i), b = key.slice(i + 1), P = MKE.pos;
+    const near = list => { let best = null, bd = Infinity; for(const o of list){ if(o.dead) continue; const d = Math.hypot(o.pos.x - P.x, o.pos.z - P.z); if(d < bd){ bd = d; best = o; } } return best; };
+    if(a === 'emu'){ const e = lifeFind(b); return e && e.kind === 'emu' ? e : null; }
+    if(a === 'kind' && CRE_READY){ if(b === 'roamer') return near(CR.roam); if(b === 'colossal') return near(CR.col); if(b === 'lurker') return near(CR.lurk); }
+    if(a === 'mon') return CR.mons.find(x => x.uid === b) || null;
+    if(a === 'shrine'){ const s = SH.list.find(x => x.key === b); return s ? mkShrineRef(s) : null; }
+    if(a === 'spot') return mkMind().spots.find(s => s.id === +b) || null;
+    return null;
+}
+function mkRefPos(ref, out){
+    if(!ref) return null;
+    if(ref === YOU) return out.copy(player.pos);
+    if(ref.kind === 'spot' || ref.kind === 'shrine') return out.set(ref.x, ref.y, ref.z);
+    if(ref.kind === 'monument') return out.set(ref.x, floorY(ref.x, ref.z), ref.z);
+    if(ref.kind === 'event') return out.copy(ref.ap);
+    if(ref.pos) return out.copy(ref.pos);
+    return null;
+}
+function mkRefAlive(ref){
+    if(!ref) return false;
+    if(ref === YOU || ref === MONK) return true;
+    if(ref.kind === 'spot') return mkMind().spots.includes(ref);
+    if(ref.kind === 'shrine' || ref.kind === 'monument') return true;
+    if(ref.kind === 'event') return CR.t - ref.t < 20;
+    if(ref.kind === 'emu') return EMS.list.includes(ref) && !ref.dead;
+    return !ref.dead;
+}
+
+// ── favourite spots: where good things keep happening (high fives, sitting up high with you, quiet time) ──
+function mkSpotStatic(s){                                         // the pillar under a spot up high, if there is one
+    if(s._st && !s._st.gone) return s._st;
+    s._st = null; const S = WORLD.scale;
+    for(const o of staticsNear(s.x, s.z, 60*S)){
+        if(o.gone || o.tree) continue;
+        if(Math.abs(o.topY - s.y) < 90*S && Math.abs(s.x - o.x) <= o.hw + 30*S && Math.abs(s.z - o.z) <= o.hd + 30*S){ s._st = o; break; }
+    }
+    return s._st;
+}
+function mkSpotWhere(s){
+    if(s.y - floorY(s.x, s.z) > 100*WORLD.scale) return ' up high';
+    if(WATER.on && floorY(s.x, s.z) < WATER.y + 40*WORLD.scale) return ' by the water';
+    return '';
+}
+function mkSpotNote(x, y, z, amt){
+    if(!(amt > 0) || !MKE.built) return;
+    const M2 = mkMind(), S = WORLD.scale;
+    let s = null, bd = 260*S;
+    for(const o of M2.spots){ const d = Math.hypot(o.x - x, o.z - z); if(d < bd && Math.abs(o.y - y) < 160*S){ bd = d; s = o; } }
+    if(!s){
+        if(M2.spots.length >= 6){ M2.spots.sort((a, b) => b.v - a.v); if(M2.spots[5].v > amt*3) return; M2.spots.pop(); }
+        s = { id:++M2.spotN, kind:'spot', uid:'spot', x, y, z, v:0, n:0, t:MKE.time };
+        M2.spots.push(s);
+    } else { const k = Math.min(0.25, amt*2); s.x += (x - s.x)*k; s.y += (y - s.y)*k; s.z += (z - s.z)*k; }
+    const was = s.v; s.v = Math.min(3, s.v + amt);
+    if(was < 0.8 && s.v >= 0.8) jrNote('mkspot' + s.id, 'he seems to have a favourite spot' + mkSpotWhere(s), { gap:600 });
+}
+
+// ── outings: off on his own for a bit, inside a leash of you ──
+function mkOutPick(){
+    const M2 = mkMind(), S = WORLD.scale, leash = mkLeash(), opts = [];
+    const ok = (x, z) => Math.hypot(x - player.pos.x, z - player.pos.z) < leash*0.85 && Math.hypot(x - MKE.pos.x, z - MKE.pos.z) > 120*S;
+    const A = MONK.att;
+    if(A && A.has && A.ref && A.ref !== YOU && A.kind !== 'titan' && A.kind !== 'banana' && A.score > 0.12 && ok(A.x, A.z))
+        opts.push(['look', A.ref, Math.min(3, A.score*4)*(0.5 + MKT.curious)]);
+    for(const s of M2.spots) if(ok(s.x, s.z) && MKE.time - s.t > 90) opts.push(['spot', s, s.v*0.8*(1.15 - 0.4*MKT.curious)]);
+    const pal = mkPal();
+    if(pal && ok(pal.pos.x, pal.pos.z)) opts.push(['pal', pal, 0.7*mkFamOf(pal)*(0.6 + mkLike('emu'))]);
+    if(typeof SH !== 'undefined') for(const s of SH.list) if(s.level > 0 && ok(s.x, s.z)) opts.push(['shrine', mkShrineRef(s), 0.3*(0.4 + mkLike('shrine'))]);
+    let topK = null, tv = 0.35;                                      // whatever he's been into lately: the nearest one
+    for(const k in M2.like) if(M2.like[k] > tv && (k === 'roamer' || k === 'colossal' || k === 'lurker')){ tv = M2.like[k]; topK = k; }
+    if(topK){ const r = mkResolve('kind:' + topK); if(r && r.pos && ok(r.pos.x, r.pos.z)) opts.push(['fix', r, tv*0.9]); }
+    if(!opts.length) return null;
+    let tot = 0; for(const o of opts) tot += o[2];
+    let r = mkHash(++M2.n, 131)*tot; for(const o of opts){ if((r -= o[2]) <= 0) return o; }
+    return opts[0];
+}
+function mkOutStart(k, ref, why){
+    const M2 = mkMind(); if(!mkRefPos(ref, MD_V)) return false;
+    M2.go = { k, ref, key:mkKeyOf(ref), x:MD_V.x, y:MD_V.y, z:MD_V.z, t:0, at:0, dur:4 + 5*mkHash(++M2.n, 132), pal:null, why:why || '', sit:false };
+    const pal = mkPal();                                             // his favourite emu sometimes comes along
+    if(pal && pal !== ref && !pal.ride && pal.panic <= 0 && !stkHeld(pal) && Math.hypot(pal.pos.x - MKE.pos.x, pal.pos.z - MKE.pos.z) < 900*WORLD.scale
+       && mkHash(M2.n, 133) < 0.2 + 0.6*mkFamOf(pal)*pal.tr.social) M2.go.pal = pal;
+    return true;
+}
+function mkOutEnd(ok){
+    const M2 = mkMind(), g = M2.go; if(!g) return;
+    M2.go = null;
+    if(g.pal && g.pal.goto && g.pal.goto.o === MKE) g.pal.goto = null;
+    M2.cd = (22 + 38*mkHash(++M2.n, 134))/(0.45 + MKT.curious)*(ok ? 1 : 0.5);
+    if(M2.gest && M2.gest.out) M2.gest = null;
+    const lk = STK.links.find(l => l.rider === MKE);                 // down off his pillar, unless you're up there with him
+    if(lk && bKind(lk.mount) === 'static' && FT.chillS !== lk.mount) stkHopOff(lk, false);
+}
+function mkOutWant(){                                             // monkeyThink asks: would he rather be off doing his own thing?
+    const M2 = mkMind(), g = M2.go;
+    if(g) return mkOutKeep(g);
+    if(!MK.buddy || MKE.flare > 0 || MKE.agit > 0.55 || MKE.cmd || MKE.state !== 'GO' || (MKE.slowFive || 0) > 0 || MKE.tumble > 0 || (MKE.pr && MKE.pr.k) || M2.cd > 0) return false;
+    if(player.vel.length() > 280){ M2.cd = 5; return false; }        // you're on the move: he keeps up
+    const o = mkOutPick(); if(!o){ M2.cd = 8; return false; }
+    return mkOutStart(o[0], o[1]);
+}
+function mkOutKeep(g){
+    const held = MKE.state === 'HELD' && g.at > 0;
+    if(MKE.flare > 0 || MKE.cmd || (MKE.state !== 'GO' && !held) || !mkRefAlive(g.ref) || g.t > 45 || player.tumble > 0){ mkOutEnd(false); return false; }
+    const pd = Math.hypot(player.pos.x - MKE.pos.x, player.pos.z - MKE.pos.z), L = mkLeash();
+    if(pd > L*(g.at > 0 ? 1.6 : 1.25)){ mkOutEnd(false); return false; }   // you've gone on: he comes along
+    if(g.at > g.dur){ mkOutEnd(true); return false; }
+    if(g.at <= 0 && mkRefPos(g.ref, MD_V)){ g.x = MD_V.x; g.y = MD_V.y; g.z = MD_V.z; }
+    return true;
+}
+function mkOutGoal(){ const g = MKE.mind && MKE.mind.go; if(!g || g.at > 0) return _mkF.copy(MKE.pos); return _mkF.set(g.x, g.y, g.z); }
+function mkArriveR(ref){
+    const S = WORLD.scale;
+    switch(ref.kind){
+        case 'emu': return emH(ref)*2.4 + MK.size;
+        case 'roamer': return (ref.rad || 40) + 110*S;
+        case 'colossal': return (ref.H || 600)*0.55;
+        case 'lurker': return (ref.R || 60) + 160*S;
+        case 'monument': return Math.max(ref.w || 60, ref.d || 60)*0.6 + 120*S;
+        case 'spot': { const st = mkSpotStatic(ref); return st ? Math.max(st.hw, st.hd) + MK.size*4 : 70*S; }
+    }
+    return 90*S;
+}
+function mkBestGest(e){                                           // greeting an emu in its own language, if he has it
+    const M2 = mkMind(), c = emCul(e), fam = mkFamOf(e);
+    if((M2.know.invite || 0) > 0.3 && fam > 0.3) return 'invite';
+    let top = 'tilt', tv = 0; for(const k of DSP_K) if(c.h[k] > tv){ tv = c.h[k]; top = k; }
+    if((M2.know[top] || 0) > 0.3 && top !== 'warn') return top;
+    return fam > 0.2 ? 'wave' : 'tilt';
+}
+function mkOutArrive(g){
+    const M2 = mkMind(), ref = g.ref, S = WORLD.scale, key = g.key, kind = ref.kind;
+    if(kind) M2.like[kind] = Math.min(1.5, (M2.like[kind] || 0) + 0.12);
+    if(key){ M2.enc[key] = (M2.enc[key] || 0) + 1; mdBound(M2.enc, 24); M2.last = key; M2.lastT = MKE.time; }
+    let gk = 'tilt';
+    if(kind === 'spot'){
+        ref.v = Math.min(3, ref.v + 0.15); ref.n++; ref.t = MKE.time; gk = 'settle'; g.dur = 10 + 14*mkHash(++M2.n, 135);
+        const st = mkSpotStatic(ref);
+        if(st && MKE.state === 'GO'){ MD_V2.set(st.x, st.topY, st.z); stkFling(MKE, MD_V2, { mode:'ride', target:st, mods:{} }); }   // back up onto his pillar
+        if(mdNear(ref.x, ref.z)) jrNote('mkspotgo', 'he wandered off to his spot' + mkSpotWhere(ref), { gap:1200 });
+    }
+    else if(kind === 'emu'){ gk = mkBestGest(ref); mkFamAdd(ref, 0.03); }
+    else if(kind === 'shrine' || kind === 'monument') gk = (M2.know.bow || 0) > 0.3 ? 'bow' : 'tilt';
+    else if(kind === 'colossal' || kind === 'lurker') gk = mkHash(++M2.n, 136) < 0.5 ? 'settle' : 'tilt';
+    if(g.sit) gk = 'settle';
+    mkGest(gk, kind === 'spot' ? null : ref, gk === 'settle' ? g.dur*0.85 : 0); if(M2.gest) M2.gest.out = true;
+    if(GL.on && mkHash(++M2.n, 137) < 0.55){ const keys = [key]; if(g.pal && EMS.list.includes(g.pal)) keys.push(mkKeyOf(g.pal)); mkSayAbout(keys.filter(Boolean)); }
+    if(g.pal && EMS.list.includes(g.pal) && Math.hypot(g.pal.pos.x - MKE.pos.x, g.pal.pos.z - MKE.pos.z) < 450*S){
+        mkFamAdd(g.pal, 0.04);
+        if(kind === 'spot'){                                            // the place rubs off on his pal: its range creeps toward his spot
+            g.pal.home.x += (ref.x - g.pal.home.x)*0.15; g.pal.home.z += (ref.z - g.pal.home.z)*0.15;
+            if(mdNear(ref.x, ref.z)) jrNote('palspot' + g.pal.uid, g.pal.name + ' followed him to his spot', { gap:1800 });
+        }
+    }
+    if(kind !== 'spot') mkSpotNote(MKE.pos.x, MKE.pos.y - MKE.halfH, MKE.pos.z, 0.05);
+}
+
+// ── his gestures: wave · bow · bob, plus the emu displays he has picked up (in his own copy of their style) ──
+function mkGest(k, to, dur){
+    if(!MKE.on || !MKE.built) return;
+    const st = mkSty(k), M2 = mkMind();
+    M2.gest = { k, to:to || null, t:0, dur:dur || (k === 'settle' ? 8 : 2.6)*(1.1 - 0.2*(st[1] - 1)), a:st[0], r:st[1], v:st[2], landed:false, out:false };
+}
+function mkGestLand(G){                                           // the emus watching (or the one he means) make something of it
+    G.landed = true;
+    const S = WORLD.scale, k = G.k, as = DSP_K.includes(k) ? k : MK_GEST_AS[k], M2 = mkMind();
+    if(typeof SFX !== 'undefined' && SFX.chatter) SFX.chatter(k === 'warn' ? 4 : 2);
+    if(CRE_READY) crEvent('display', MKE.pos.x, MKE.pos.y, MKE.pos.z, 0.7, MONK);
+    if(!EM.on || !as) return;
+    const src = { h:M2.know, s:M2.sty };
+    for(const e of EMS.list){
+        if(e.dead || e.ride || e.panic > 0 || stkHeld(e) || e.tumble > 0) continue;
+        const d = Math.hypot(e.pos.x - MKE.pos.x, e.pos.z - MKE.pos.z); if(d > 600*S) continue;
+        const aimed = G.to === e, watching = e.att && e.att.ref === MONK;
+        if(!aimed && !watching) continue;
+        if(DSP_K.includes(k)){ mkSty(k); emLearn(e, src, k, 'the monkey', 0.45*(1 - d/(600*S))*(0.3 + mkFamOf(e))); }
+        if(aimed || emRnd() < 0.25) emDspAnswer(e, MONK, as, k);
+    }
+}
+function mkGestPose(P){
+    const G = MKE.mind.gest, T = G.t, a = G.a, r = G.r, v = G.v, t = MKE.tilt.rotation;
+    const env = Math.max(0, Math.min(1, T/0.25, (G.dur - T)/0.35)), s = f => Math.sin(T*f*r);
+    let ax = 0, az = 0, aL = null, aR = null, lL = null, lR = null, hy = 0, cr = 0;
+    switch(G.k){
+        case 'wave': aR = -2.5 + 0.45*s(10); break;
+        case 'bow': ax = 0.65*a*Math.sin(Math.min(1, T/1.4)*Math.PI); aL = aR = -0.4; break;
+        case 'bob': ax = 0.35*a*Math.max(0, s(5)); break;
+        case 'tilt': az = v === 1 ? 0.5*a : 0.38*a*s(2.4); hy = 0.3*s(1.3); if(v === 2 && (T % 1.6) > 1.3) ax = 0.35; break;
+        case 'strut': { const f = v === 1 ? 6 : 12; ax = -0.18 + (v === 2 ? 0.25*Math.max(0, s(5)) : 0); aL = -1.35 + 0.5*a*s(f); aR = -1.35 - 0.5*a*s(f);
+            if(v !== 1){ lL = 0.6*Math.max(0, s(6)); lR = 0.6*Math.max(0, -s(6)); } break; }
+        case 'warn': ax = 0.3*a; aL = aR = -2.7; if(v === 0){ lL = 0.7*Math.max(0, s(9)); lR = 0.7*Math.max(0, -s(9)); } else if(v === 1) hy = 0.6*s(4);
+            else MKE.root.scale.multiplyScalar(1 + 0.1*a*env); break;
+        case 'invite': ax = 0.45*a*Math.max(0, s(3)); aR = -1.7 + 0.6*s(6); break;
+        case 'settle': cr = 0.75; lL = lR = -1.4; ax = -0.22; aL = aR = -0.35; hy = 0.35*s(0.6); break;
+    }
+    t.x += ax*env; t.z += az*env;
+    if(aL !== null) P.aL += (aL - P.aL)*env; if(aR !== null) P.aR += (aR - P.aR)*env;
+    if(lL !== null) P.lL += (lL - P.lL)*env; if(lR !== null) P.lR += (lR - P.lR)*env;
+    P.hy += hy*env; if(cr) P.cr = Math.max(P.cr || 0, cr*env);
+}
+function mkFaceAt(){                                              // who he's gesturing at / what he came to see
+    const M2 = MKE.mind; if(!M2) return null;
+    const G = M2.gest;
+    if(G && G.to && G.to !== MONK && mkRefPos(G.to, MD_V)) return Math.atan2(MD_V.x - MKE.pos.x, MD_V.z - MKE.pos.z);
+    const g = M2.go;
+    if(g && g.at > 0 && MKE.intent === 'WANDER' && g.ref.kind !== 'spot') return Math.atan2(g.x - MKE.pos.x, g.z - MKE.pos.z);
+    return null;
+}
+
+// ── he reads the emus: copies what he likes, answers what's aimed at him (and now and then gets it wrong) ──
+function mkSeeDsp(e, D, aimed){
+    const M2 = mkMind(), k = D.k, st = emCul(e).s[k], had = M2.know[k] || 0;
+    M2.know[k] = Math.min(1.5, had + 0.06 + 0.1*MKT.curious);
+    const ms = mkSty(k); ms[0] += (st[0] - ms[0])*0.4; ms[1] += (st[1] - ms[1])*0.4; if(mkHash(++M2.n, 138) < 0.5) ms[2] = st[2];
+    M2.lin[k] = e.name; mkFamAdd(e, 0.01);
+    const key = mkKeyOf(e); if(key){ M2.enc[key] = (M2.enc[key] || 0) + 1; mdBound(M2.enc, 24); }
+    if(had < 0.3 && M2.know[k] >= 0.3 && mdNear(MKE.pos.x, MKE.pos.z)) jrNote('mklearn' + k, 'he copied ' + e.name + '’s ' + DSP_VAR[k][st[2]], { once:true });
+    if(!aimed && !M2.gest && !M2.gestPend && MKE.flare <= 0 && mkHash(M2.n, 139) < 0.2 + 0.4*MKT.playful) M2.gestPend = { k, to:e, t:0.6 + 0.6*mkHash(M2.n, 140) };
+}
+function mkReadDsp(e, D){
+    const M2 = mkMind(), fam = mkFamOf(e), k = D.k;
+    mkSeeDsp(e, D, true);
+    const und = THREE.MathUtils.clamp(0.25 + 0.4*Math.min(1, M2.know[k] || 0) + 0.35*fam, 0.05, 0.95);
+    let r = k;
+    if(mkHash(++M2.n, 141) > und){
+        const alt = DSP_K.filter(x => x !== k); r = alt[Math.floor(mkHash(M2.n, 142)*alt.length) % alt.length];
+        if(mdNear(MKE.pos.x, MKE.pos.z)) jrNote('mkmisread', 'he took ' + e.name + '’s ' + DSP_VAR[k][D.v] + ' for ' + DSP_MEANT[r], { gap:900 });
+    }
+    const free = MK.buddy && MKE.flare <= 0 && !MKE.cmd && MKE.state === 'GO' && MKE.tumble <= 0 && (MKE.intent === 'BUDDY' || MKE.intent === 'WANDER');
+    if(!free) return;
+    if(r === 'invite' || r === 'settle'){                              // along he goes
+        if(M2.go) mkOutEnd(true);
+        if(mkOutStart('pal', e, 'asked')){ M2.go.sit = r === 'settle'; MKE.intent = 'WANDER'; M2.cd = 0; }
+        if(mdNear(e.pos.x, e.pos.z)) emToast(e.name + (r === 'invite' ? ' called the monkey over' : ' wants the monkey to sit'));
+    } else if(r === 'warn'){                                          // back off (or, bold, warn it right back)
+        const dx = MKE.pos.x - e.pos.x, dz = MKE.pos.z - e.pos.z, l = Math.hypot(dx, dz) || 1;
+        MKE.vel.x += dx/l*90; MKE.vel.z += dz/l*90; MKE.vel.y = Math.max(MKE.vel.y, 50); MKE.shyT = 1.5 + 3*MKT.timid;
+        if(M2.go && M2.go.ref === e) mkOutEnd(false);
+        if(MKT.bold > e.tr.bold + 0.1) M2.gestPend = { k:'warn', to:e, t:0.5 };
+    } else if(!M2.gest) M2.gestPend = { k:r, to:e, t:0.4 + 0.4*mkHash(M2.n, 143) };   // a tilt for a tilt, a strut for a strut
+}
+function mkGreet(e){                                              // an emu he knows, after a while apart
+    const c = emCul(e);
+    if(!e.dsp && !e.ride && e.panic <= 0) e.dspPend = { k:c.h.invite > c.h.tilt ? 'invite' : 'tilt', to:MONK, t:0.3 + emRnd()*0.5, life:6 };
+    const M2 = mkMind();
+    if(!M2.gest && MKE.state === 'GO' && MKE.flare <= 0) M2.gestPend = { k:(M2.know.invite || 0) > 0.4 && mkHash(++M2.n, 144) < 0.5 ? 'invite' : 'wave', to:e, t:0.2 };
+    if(mdNear(e.pos.x, e.pos.z)){ emToast(e.name + ' and the monkey said hello'); jrNote('greet' + e.uid, 'he and ' + e.name + ' greet each other now', { gap:2400 }); }
+}
+function mkSawEmote(name){                                        // your gestures: he picks them up too, and answers in kind
+    if(!MKE.on || !MKE.built || Math.hypot(MKE.pos.x - player.pos.x, MKE.pos.z - player.pos.z) > 900*WORLD.scale) return;
+    const k = MK_EMOTE_AS[name]; if(!k) return;
+    const M2 = mkMind(), had = M2.know[k] || 0; M2.know[k] = Math.min(1.5, had + 0.15); if(!M2.lin[k]) M2.lin[k] = 'you';
+    if(had < 0.3 && M2.know[k] >= 0.3 && k !== 'wave') jrNote('mkemote' + k, 'he picked up your ' + name, { once:true });
+    if(MKE.flare <= 0 && MKE.state === 'GO' && MKE.bond > 0.25 && !M2.gest && mkHash(++M2.n, 148) < 0.3 + 0.5*MKE.bond) M2.gestPend = { k, to:YOU, t:0.7 };
+}
+
+// ── his words, tied to what he keeps meeting ──
+function mkWordFor(key, topic, make){
+    for(const w in GLS.lex){ const m = GLS.lex[w]; if(m.pts && m.about === key) return w; }
+    if(!make) return null;
+    const M2 = mkMind(), pre = key.slice(0, key.indexOf(':'));
+    if(key.indexOf('&') < 0 && mkHash(++M2.n, 149) < 0.12 + 0.2*(1 - THREE.MathUtils.clamp(MKE.logic, 0, 1))){     // a mix-up: he calls it by another one's word
+        const sim = Object.keys(GLS.lex).filter(w => { const m = GLS.lex[w]; return m.pts && m.about && m.about.indexOf('&') < 0 && m.about !== key && m.about.slice(0, m.about.indexOf(':')) === pre; });
+        if(sim.length) return sim[Math.floor(mkHash(M2.n, 150)*sim.length) % sim.length];
+    }
+    const id = glMutant(topic);
+    const m = GLS.lex[id]; if(!m || !m.pts || m.about) return null;
+    m.about = key; m.n = 0;
+    return id;
+}
+function mkWordUse(w){
+    const m = GLS.lex[w]; if(!m || !m.pts) return;
+    m.w = Math.min(3, m.w + 0.25); m.n = (m.n || 0) + 1;
+    if(m.about && m.n === 3) jrNote('wordfor' + w, 'his word for ' + mkKeyLabel(m.about) + ' keeps coming back', { gap:60, pts:m.pts, ink:'him' });
+    if(m.n % 2 === 0){                                                // it bends a little each time it's said
+        const k = m.n*0.37 + w.length;
+        m.pts = m.pts.map((p, i) => [THREE.MathUtils.clamp(p[0] + Math.sin(i*0.7 + k)*0.02, -1.2, 1.2), THREE.MathUtils.clamp(p[1] + Math.cos(i*0.5 + k*1.3)*0.02, -1.2, 1.2)]);
+    }
+}
+function mkSayAbout(keys){
+    if(!GL.on || !keys.length || GLS.utter || !MKE.on || !MKE.built) return false;
+    const M2 = mkMind(), topic = glTopic(), words = [];
+    for(const k of keys){ const w = mkWordFor(k, topic, (M2.enc[k] || 0) >= 2); if(w && !words.includes(w)) words.push(w); }
+    if(!words.length) return false;
+    if(words.length >= 2 && keys.length >= 2){                         // the same two keep turning up together: one word for both
+        const pk = keys[0] < keys[1] ? keys[0] + '&' + keys[1] : keys[1] + '&' + keys[0];
+        M2.pair[pk] = (M2.pair[pk] || 0) + 1; mdBound(M2.pair, 20);
+        let cw = mkWordFor(pk, topic, false);
+        if(!cw && M2.pair[pk] >= 3 && mkHash(++M2.n, 151) < 0.4){
+            cw = glMutant(topic, words[0], words[1]);
+            const m = GLS.lex[cw];
+            if(m && m.pts && !m.about){ m.about = pk; m.n = 0; jrNote('compound', 'he ran his words for ' + mkKeyLabel(keys[0]) + ' and ' + mkKeyLabel(keys[1]) + ' together', { gap:900, pts:m.pts, ink:'him' }); }
+            else cw = null;
+        }
+        if(cw && mkHash(M2.n, 152) < 0.6){ words.length = 0; words.push(cw); }
+    }
+    for(const w of words) mkWordUse(w);
+    glSpeak(words.slice(0, 3), 'say');
+    return true;
+}
+function mkSpeakAbout(){                                          // glSpeakNow asks first: something on his mind?
+    const M2 = MKE.mind; if(!M2 || MKE.flare > 0) return false;
+    const g = M2.go; let keys = null;
+    if(g && g.key) keys = g.pal ? [g.key, mkKeyOf(g.pal)] : [g.key];
+    else if(M2.last && MKE.time - M2.lastT < 90) keys = [M2.last];
+    else { const A = MONK.att, k = A && A.has ? mkKeyOf(A.ref) : null; if(k && (M2.enc[k] || 0) >= 1) keys = [k]; }
+    if(!keys || mkHash(GLS.spoken, 146) > 0.45) return false;
+    return mkSayAbout(keys.filter(Boolean));
+}
+function mkHeardWord(w){                                          // you used one of his words: he goes to what he thinks it means
+    const m = GLS.lex[w]; if(!m || !m.about || !MK.buddy || MKE.flare > 0 || MKE.state !== 'GO') return;
+    const M2 = mkMind(); let key = m.about.split('&')[0], wrong = false;
+    if(mkHash(++M2.n, 147) < 0.15 + 0.25*(1 - THREE.MathUtils.clamp(MKE.logic, 0, 1))){     // a word like it gets in the way
+        let bd = 0.32, alt = null;
+        for(const o in GLS.lex){ const q = GLS.lex[o]; if(o === w || !q.pts || !q.about) continue; const d = glChamfer(m.pts, q.pts); if(d < bd){ bd = d; alt = q.about.split('&')[0]; } }
+        if(alt && alt !== key){ key = alt; wrong = true; }
+    }
+    const ref = mkResolve(key); if(!ref) return;
+    if(M2.go) mkOutEnd(true);
+    if(!mkOutStart(ref.kind === 'spot' ? 'spot' : 'look', ref, 'you')) return;
+    MKE.intent = 'WANDER';
+    showToast('he heads for ' + mkKeyLabel(key));
+    if(wrong) jrNote('mkwrongword', 'you used his word for ' + mkKeyLabel(m.about) + '; he went to ' + mkKeyLabel(key), { gap:600, pts:m.pts, ink:'him' });
+}
+
+// ── the per-frame bit, and the slow tick ──
+function mkMindStep(dt){
+    const M2 = mkMind();
+    if(M2.cd > 0) M2.cd -= dt;
+    if(M2.gestPend){ const P = M2.gestPend; P.t -= dt;
+        if(P.t <= 0){ M2.gestPend = null; if(MKE.state === 'GO' && MKE.flare <= 0 && MKE.tumble <= 0 && !MKE.rope.active && (!P.to || mkRefAlive(P.to))) mkGest(P.k, P.to); } }
+    const G = M2.gest;
+    if(G){
+        G.t += dt;
+        const sp = Math.hypot(MKE.vel.x, MKE.vel.z);
+        if((MKE.state !== 'GO' && !stkHeld(MKE)) || MKE.tumble > 0 || MKE.flare > 0 || MKE.rope.active || MKE.state === 'MOUNT' || (sp > 120 && G.k !== 'strut' && G.t > 0.3)) M2.gest = null;
+        else { if(!G.landed && G.t > 0.6) mkGestLand(G); if(G.t > G.dur) M2.gest = null; }
+    }
+    const g = M2.go;
+    if(g && MKE.intent === 'WANDER'){
+        g.t += dt;
+        if(g.at > 0){ g.at += dt; MKE.agit = Math.max(0, MKE.agit - 0.012*dt); }
+        else if(Math.hypot(g.x - MKE.pos.x, g.z - MKE.pos.z) < mkArriveR(g.ref) && (MKE.grounded || stkHeld(MKE))){ g.at = 0.001; mkOutArrive(g); }
+    }
+    if((M2.tick -= dt) <= 0){ M2.tick = 1; mkMindTick(M2); }
+}
+function mkMindTick(M2){
+    const S = WORLD.scale;
+    for(const k in M2.like){ M2.like[k] *= Math.exp(-1/900); if(M2.like[k] < 0.01) delete M2.like[k]; }                       // phases pass
+    for(let i = M2.spots.length - 1; i >= 0; i--){ const s = M2.spots[i]; s.v *= Math.exp(-1/(1500*(1 + 0.5*Math.min(6, s.n)))); if(s.v < 0.04) M2.spots.splice(i, 1); }   // visited ones last
+    for(const u in M2.fam){ M2.fam[u] *= Math.exp(-1/2400); if(M2.fam[u] < 0.01) delete M2.fam[u]; }
+    for(const k in M2.know) if(k !== 'wave') M2.know[k] = Math.max(0, M2.know[k]*Math.exp(-1/3600));
+    if(EM.on && MKE.on && MKE.built){
+        const calm = MKE.agit < 0.5 && MKE.flare <= 0;
+        for(const e of EMS.list){ if(e.dead || e.age < 1) continue; if(Math.hypot(e.pos.x - MKE.pos.x, e.pos.z - MKE.pos.z) < 300*S) mkFamAdd(e, calm ? 0.0025 : 0.001); }
+        if(MKE.state === 'MOUNT' && MKE.mount && MKE.mount.ride && MKE.mount.ride.mode === 'STEADY') mkFamAdd(MKE.mount, 0.01);
+        mdBound(M2.fam, 12);
+    }
+    const g = M2.go;                                                   // his pal trails him on an outing
+    if(g && g.pal){ const p = g.pal;
+        if(EMS.list.includes(p) && !p.ride && p.panic <= 0 && !stkHeld(p) && !p.dsp){ if(!p.goto || p.goto.o === MKE) p.goto = { o:MKE, until:EMS.time + 3, mul:0.55, stop:2.6 }; }
+        else g.pal = null; }
+    const A = MONK.att;                                                // blasts, falling trees, splashes: things that happen get filed too
+    if(A && A.has && A.kind === 'event' && A.ref && A.ref.uid !== M2.evSeen){
+        const k = mkKeyOf(A.ref);
+        if(k && Math.hypot(A.x - MKE.pos.x, A.z - MKE.pos.z) < 1200*S){ M2.evSeen = A.ref.uid; M2.enc[k] = (M2.enc[k] || 0) + 1; mdBound(M2.enc, 24); M2.last = k; M2.lastT = MKE.time;
+            M2.like.event = Math.min(1.5, (M2.like.event || 0) + 0.05);
+            if(M2.enc[k] >= 2 && mkHash(++M2.n, 153) < 0.4) mkSayAbout([k]); }
+    }
+    // quiet time somewhere is how a place becomes his
+    if(MKE.flare <= 0 && MKE.agit < 0.3 && Math.hypot(MKE.vel.x, MKE.vel.z) < 20 && (MKE.grounded || stkHeld(MKE)) && MKE.state !== 'MOUNT')
+        mkSpotNote(MKE.pos.x, MKE.pos.y - MKE.halfH, MKE.pos.z, 0.004 + (MKE.bond > 0.5 ? 0.004 : 0));
+}
+function mkMindSave(){
+    const M2 = MKE.mind; if(!M2) return null;
+    const r3 = v => +(+v).toFixed(3), map = o => { const out = {}; for(const k in o) if(Number.isFinite(o[k])) out[k] = r3(o[k]); return out; };
+    return { v:1, spotN:M2.spotN, spots:M2.spots.map(s => ({ id:s.id, x:+s.x.toFixed(1), y:+s.y.toFixed(1), z:+s.z.toFixed(1), v:r3(s.v), n:s.n })),
+        like:map(M2.like), enc:map(M2.enc), pair:map(M2.pair), fam:map(M2.fam), know:map(M2.know),
+        sty:Object.fromEntries(Object.entries(M2.sty).map(([k, s]) => [k, [r3(s[0]), r3(s[1]), s[2] | 0]])), lin:Object.assign({}, M2.lin) };
+}
+function mkMindLoad(d){
+    if(!d || d.v !== 1) return;
+    const M2 = mkMind(), num = o => { const out = {}; if(o && typeof o === 'object') for(const k in o) if(Number.isFinite(+o[k])) out[k] = +o[k]; return out; };
+    M2.spots = (Array.isArray(d.spots) ? d.spots : []).slice(0, 6).filter(s => s && Number.isFinite(s.x) && Number.isFinite(s.z))
+        .map(s => ({ id:s.id | 0, kind:'spot', uid:'spot', x:s.x, y:lifeNum(s.y), z:s.z, v:lifeNum(s.v), n:s.n | 0, t:-999 }));
+    M2.spotN = Math.max(lifeNum(d.spotN), ...M2.spots.map(s => s.id), 0);
+    M2.like = num(d.like); M2.enc = num(d.enc); M2.pair = num(d.pair); M2.fam = num(d.fam);
+    Object.assign(M2.know, num(d.know));
+    if(d.sty && typeof d.sty === 'object') for(const k in d.sty){ const s = d.sty[k]; if(Array.isArray(s) && s.length === 3) M2.sty[k] = [lifeNum(s[0]) || 1, lifeNum(s[1]) || 1, (s[2] | 0) % 3]; }
+    if(d.lin && typeof d.lin === 'object') for(const k in d.lin) if(typeof d.lin[k] === 'string') M2.lin[k] = d.lin[k].slice(0, 24);
+}
+
+// ══ THE EMUS ════════════════════════════════════════════════
+function emNum(e){ return parseInt(String(e.uid).slice(1)) || 1; }
+function emHabBase(e, k){                                         // what this one does by nature: from its traits and quirk
+    const B = e.tr, q = e.q || {}; let v;
+    switch(k){
+        case 'tilt':   v = 0.25 + 0.75*B.curious; break;
+        case 'strut':  v = 0.15 + 0.35*B.bold + (q.dance ? 0.5 : 0) + (q.race ? 0.2 : 0); break;
+        case 'warn':   v = 0.05 + 0.5*B.bold + 0.2*(B.kick - 0.3) - 0.25*B.shy + (e.quirk === 'grump' ? 0.4 : 0); break;
+        case 'invite': v = 0.1 + 0.6*B.social + (q.friend ? 0.4 : 0) - (e.quirk === 'loner' ? 0.3 : 0); break;
+        default:       v = 0.15 + 0.35*B.social + 0.2*(1 - B.shy) + (q.nap ? 0.3 : 0);
+    }
+    return THREE.MathUtils.clamp(v, 0.02, 1.2);
+}
+// culture: h = how readily it does each display · s = its style [size, tempo, variant] · f = practice (answered ones stick) · l = who it got it from
+function emCul(e){
+    if(e.cul) return e.cul;
+    const n = emNum(e), bi = Math.max(0, EM_TYPES.indexOf(e.type)), c = e.cul = { h:{}, s:{}, f:{}, l:{}, T:emHash(n, 140)*6 };
+    DSP_K.forEach((k, i) => {
+        c.h[k] = emHabBase(e, k);
+        c.s[k] = [0.85 + 0.3*emHash(n, 141 + i), 0.85 + 0.3*emHash(n, 151 + i), emHash(n, 161 + i) < 0.7 ? (bi + i) % 3 : Math.floor(emHash(n, 171 + i)*3) % 3];   // each breed starts with its own ways
+        c.f[k] = 0;
+    });
+    return c;
+}
+function emCulTick(e, c){                                         // habits drift back to its nature; practised ones hold on much longer
+    for(const k of DSP_K){ const b = emHabBase(e, k); c.h[k] += (b - c.h[k])/(700*(1 + 3*c.f[k])); c.f[k] = Math.max(0, c.f[k] - 1/4000); }
+}
+function emCulFix(src, k){ if(src === MONK){ const M2 = mkMind(); M2.know[k] = Math.min(1.5, (M2.know[k] || 0) + 0.05); } else if(src && src.kind === 'emu'){ const c = emCul(src); c.f[k] = Math.min(3, c.f[k] + 0.25); } }
+function emCulInherit(chick, m){                                  // a chick hatches into its mother's ways (give or take)
+    if(!m) return; const C = emCul(chick), Mc = emCul(m);
+    for(const k of DSP_K){
+        const ms = Mc.s[k];
+        C.s[k] = [THREE.MathUtils.clamp(ms[0] + (emRnd() - 0.5)*0.16, 0.5, 1.6), THREE.MathUtils.clamp(ms[1] + (emRnd() - 0.5)*0.16, 0.5, 1.7), emRnd() < 0.88 ? ms[2] : Math.floor(emRnd()*3) % 3];
+        C.h[k] = THREE.MathUtils.clamp(emHabBase(chick, k) + 0.6*(Mc.h[k] - emHabBase(m, k)), 0.02, 1.6);
+        C.l[k] = Mc.l[k] || m.name;
+    }
+}
+function emNearestAdult(c){ let best = null, bd = 600*WORLD.scale; for(const o of EMS.list){ if(o === c || o.age < 1 || o.type !== c.type) continue; const d = Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z); if(d < bd){ bd = d; best = o; } } return best; }
+function emLearn(o, src, k, name, rate){                          // o saw src do k: it may take it up, and its style moves toward src's (with a twist)
+    if(!(rate > 0.01)) return false;
+    const c = emCul(o), sh = (src.h && src.h[k]) || 0.5, ss = src.s && src.s[k], before = c.h[k];
+    c.h[k] = THREE.MathUtils.clamp(c.h[k] + rate*(0.12 + 0.4*Math.max(0, sh - c.h[k])), 0.02, 1.6);
+    if(ss){
+        const m = c.s[k];
+        m[0] = THREE.MathUtils.clamp(m[0] + (ss[0] - m[0])*rate + (emRnd() - 0.5)*0.12*rate, 0.5, 1.6);
+        m[1] = THREE.MathUtils.clamp(m[1] + (ss[1] - m[1])*rate + (emRnd() - 0.5)*0.12*rate, 0.5, 1.7);
+        if(m[2] !== ss[2] && emRnd() < rate*0.8){ m[2] = emRnd() < 0.9 ? ss[2] : (ss[2] + 1 + Math.floor(emRnd()*2)) % 3; c.l[k] = name; return true; }
+    }
+    if(before < 0.45 && c.h[k] >= 0.45) c.l[k] = name;
+    return false;
+}
+function emDspStart(e, k, to){
+    const c = emCul(e), st = c.s[k];
+    e.wk = null; e.dspSit = false;
+    e.dsp = { k, to, t:0, dur:DSP_DUR[k]*(1.15 - 0.25*(st[1] - 1))*(0.8 + 0.4*emRnd()), a:st[0], r:st[1], v:st[2], landed:false, ph:emRnd()*6 };
+    c.f[k] = Math.min(3, c.f[k] + 0.04);
+}
+function emDspPick(e, c){                                         // what to say to whatever has its attention, given who it is and who that is
+    const A = e.att; if(!A || !A.has || !A.ref) return null;
+    const ref = A.ref, kind = A.kind; if(kind === 'banana' || kind === 'titan' || kind === 'monument') return null;
+    const S = WORLD.scale, B = e.tr, p = e.pos, d = Math.hypot(A.x - p.x, A.z - p.z);
+    if(d > (kind === 'colossal' ? 2600 : 900)*S) return null;
+    const social = kind === 'emu' || kind === 'monkey' || kind === 'you';
+    const fam = kind === 'emu' ? Math.min(1, (e.near.get(ref) || 0)/8) : kind === 'monkey' ? mkFamOf(e) : kind === 'you' ? Math.max(0, e.aff || 0) : 0;
+    const g = grudgeOf(e, ref), nov = 1 - (e.bore.get(ref.uid) || 0);
+    const lively = 0.5 + 0.5*Math.sin(EMS.time*0.021*e.pace + e.off + c.T);
+    const terr = (kind === 'emu' && ref.type !== e.type && Math.hypot(p.x - e.home.x, p.z - e.home.z) < 450*S) ? 0.45 : kind === 'roamer' ? 0.15 : 0;
+    const hush = e.hush || 0, H = c.h;
+    const w = {
+        tilt:H.tilt*nov*(social && fam > 0.3 ? 0.35 : 1)*(0.5 + B.curious),
+        strut:H.strut*lively*(social ? 0.4 + fam : 0.15)*(1 - 0.8*hush),
+        warn:H.warn*(g*2.5 + terr)*(0.4 + B.bold)*(1 - 0.7*hush)*(e.age < 1 ? 0.2 : 1),
+        invite:social && d < 700*S ? H.invite*fam*(1 - g)*(kind === 'you' ? 0.5 : 1) : 0,
+        settle:social && d < 600*S ? H.settle*fam*(1 - 0.6*lively)*(1 - g) : 0 };
+    let tot = 1.1; for(const k in w) tot += w[k];
+    let r = emRnd()*tot; for(const k of DSP_K){ if((r -= w[k]) <= 0) return [k, ref]; }
+    return null;
+}
+function emDspStep(e, dt, free){                                  // timers + starting one; returns the display in progress
+    const c = emCul(e);
+    e.culT = (e.culT || 0) - dt; if(e.culT <= 0){ e.culT = 1; emCulTick(e, c); }
+    if(e.yld){ e.yld.t -= dt; if(e.yld.t <= 0) e.yld = null; }
+    const D = e.dsp;
+    if(D){
+        const to = D.to;
+        if(!free || !to || to.dead || (to.kind === 'emu' && !EMS.list.includes(to)) || (to.kind === 'event' && CR.t - to.t > 8)){ e.dsp = null; e.dspSit = false; return null; }
+        D.t += dt;
+        if(!D.landed && D.t > 0.6) emDspLand(e, D);
+        if(D.t >= D.dur){ e.dsp = null; e.dspSit = false; e.dspCD = Math.max(e.dspCD || 0, 3); return null; }
+        return D;
+    }
+    if(e.dspPend){
+        const P = e.dspPend; P.life = (P.life === undefined ? 6 : P.life) - dt; P.t -= dt;
+        if(P.life <= 0){ e.dspPend = null; }
+        else if(free && P.t <= 0){ e.dspPend = null; if(P.to && !P.to.dead) emDspStart(e, P.k, P.to); return e.dsp; }
+    }
+    if(!free) return null;
+    if(e.dspCD === undefined) e.dspCD = 6 + emHash(emNum(e), 142)*14;
+    if((e.dspCD -= dt) > 0) return null;
+    e.dspCD = (12 + 20*emRnd())/(0.55 + 0.6*e.tr.social)*(e.age < 1 ? 1.6 : 1);
+    const pick = emDspPick(e, c); if(pick) emDspStart(e, pick[0], pick[1]);
+    return e.dsp;
+}
+function emDspLand(e, D){                                         // the display lands: whoever saw it may take it up; whoever it was for answers
+    D.landed = true;
+    const S = WORLD.scale, R = 650*S, c = emCul(e), k = D.k;
+    if(typeof SFX !== 'undefined'){ if(k === 'warn' && SFX.emuGrunt) SFX.emuGrunt(e, 0.9); else if(k === 'strut' && SFX.emuDrum) SFX.emuDrum(e); else if((k === 'invite' || k === 'tilt') && SFX.emuPeep) SFX.emuPeep(e, k === 'invite' ? 3 : 1); }
+    if(CRE_READY) crEvent('display', e.ap.x, e.ap.y, e.ap.z, 0.6, e);
+    if(D.to === YOU && k === 'settle') e.aff = Math.min(1, (e.aff || 0) + 0.03);
+    for(const o of EMS.list){
+        if(o === e || o.dead || o.ride || o.panic > 0 || o.tumble > 0 || stkHeld(o)) continue;
+        const dd = Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z); if(dd > R) continue;
+        if(D.to === o) emDspAnswer(o, e, k);
+        const watch = (o.att && o.att.ref === e) || D.to === o ? 1 : 0.4, kin = o.mother === e ? 1 : 0, chick = o.age < 1;
+        const fam = Math.min(1, (o.near.get(e) || 0)/8);
+        const p = (1 - dd/R)*watch*(0.2 + 0.7*fam + kin)*(0.35 + 0.65*o.tr.social)*(0.6 + 0.5*o.tr.curious)*(chick ? 2.2 : 1)*(o.type !== e.type ? 1 - 0.5*o.tr.shy : 1)*0.8;
+        if(emRnd() >= p) continue;
+        const twist = emLearn(o, c, k, e.name, Math.min(1, p*1.4));
+        if(D.to !== o && !o.dsp && !o.dspPend && emRnd() < (chick ? 0.6 : 0.3)) o.dspPend = { k, to:emRnd() < 0.5 || !D.to ? e : D.to, t:0.5 + emRnd(), life:6 };   // copying it, right there
+        if(twist && mdNear(o.pos.x, o.pos.z)) jrNote('learn', o.name + (chick ? ' (a chick)' : '') + ' picked up ' + e.name + '’s ' + DSP_VAR[k][c.s[k][2]], { gap:420 });
+    }
+    if(!MKE.on || !MKE.built) return;
+    if(D.to === MONK) mkReadDsp(e, D);
+    else if(MONK.att && MONK.att.ref === e && Math.hypot(MKE.pos.x - e.pos.x, MKE.pos.z - e.pos.z) < R) mkSeeDsp(e, D, false);
+}
+function emDspAnswer(o, src, k, shown){                           // o reads src's k (src: an emu or the monkey) — and may read it wrong
+    if(!o || o.dead || o.ride || o.panic > 0 || stkHeld(o)) return;
+    const c = emCul(o), mk = src === MONK, fam = mk ? mkFamOf(o) : Math.min(1, (o.near.get(src) || 0)/8);
+    const und = THREE.MathUtils.clamp(0.2 + 0.45*Math.min(1, c.h[k] || 0) + 0.35*fam, 0.05, 0.95);
+    let r = k, wrong = false;
+    if(emRnd() > und){
+        wrong = true; const alt = DSP_K.filter(x => x !== k); let tot = 0; for(const x of alt) tot += c.h[x] + 0.1;
+        let q = emRnd()*tot; for(const x of alt){ if((q -= c.h[x] + 0.1) <= 0){ r = x; break; } }
+    }
+    const name = shown && !DSP_K.includes(shown) ? shown : k, near = mdNear(o.pos.x, o.pos.z);
+    if(wrong && mk && near) jrNote('misread', o.name + ' took the monkey’s ' + name + ' for ' + DSP_MEANT[r], { gap:900 });
+    else if(!wrong && mk && fam > 0.25 && near) jrNote('understood' + k, o.name + ' understood the monkey’s ' + name, { gap:1200 });
+    if(wrong) o.mood = 'misread ' + (mk ? 'the monkey' : src.name);
+    const body = mk ? MKE : src, sp = mk ? MKE.pos : src.pos;
+    switch(r){
+        case 'invite':                                               // come along
+            if(o.age >= 1 && !o.goto && (fam > 0.1 || wrong)){ o.goto = { o:body, until:EMS.time + 10, mul:0.5, stop:1.8 }; if(!wrong) emCulFix(src, k); }
+            break;
+        case 'warn': {                                               // back off, or stand up to it
+            const sb = mk ? MKT.bold : src.tr.bold;
+            if(o.age >= 1 && o.tr.bold > sb + 0.1){ o.dspPend = { k:'warn', to:mk ? MONK : src, t:0.4, life:4 }; addGrudge(o, mk ? MONK : src, 0.12); }
+            else { const dx = o.pos.x - sp.x, dz = o.pos.z - sp.z, l = Math.hypot(dx, dz) || 1; o.yld = { x:dx/l, z:dz/l, t:2 + 1.5*o.tr.shy }; if(!wrong) emCulFix(src, k); }
+            break; }
+        case 'settle':                                               // fine by me
+            if(mk) mkFamAdd(o, 0.03); else { o.near.set(src, (o.near.get(src) || 0) + 2); src.near.set(o, (src.near.get(o) || 0) + 2); }
+            if(!o.dsp && emRnd() < 0.4) o.dspPend = { k:'settle', to:mk ? MONK : src, t:0.8, life:5 };
+            break;
+        default:                                                     // a tilt or a strut gets one back: a little duet
+            if(!o.dsp && emRnd() < 0.35 + 0.5*fam) o.dspPend = { k:r, to:mk ? MONK : src, t:0.5 + emRnd()*0.6, life:4 };
+            if(!wrong && r === k) emCulFix(src, k);
+    }
+}
+function emCulSave(e){
+    const c = e.cul; if(!c) return undefined;
+    const r3 = v => +(+v).toFixed(3), o = { h:{}, s:{}, f:{}, l:{}, T:r3(c.T) };
+    for(const k of DSP_K){ o.h[k] = r3(c.h[k]); o.s[k] = [r3(c.s[k][0]), r3(c.s[k][1]), c.s[k][2] | 0]; o.f[k] = r3(c.f[k]); if(c.l[k]) o.l[k] = c.l[k]; }
+    return o;
+}
+function emCulLoad(e, d){
+    if(!d || typeof d !== 'object') return;
+    const c = emCul(e);
+    for(const k of DSP_K){
+        if(d.h && Number.isFinite(+d.h[k])) c.h[k] = THREE.MathUtils.clamp(+d.h[k], 0.02, 1.6);
+        if(d.f && Number.isFinite(+d.f[k])) c.f[k] = THREE.MathUtils.clamp(+d.f[k], 0, 3);
+        const s = d.s && d.s[k]; if(Array.isArray(s) && s.length === 3) c.s[k] = [THREE.MathUtils.clamp(lifeNum(s[0]) || 1, 0.5, 1.6), THREE.MathUtils.clamp(lifeNum(s[1]) || 1, 0.5, 1.7), Math.abs(s[2] | 0) % 3];
+        if(d.l && typeof d.l[k] === 'string') c.l[k] = d.l[k].slice(0, 24);
+    }
+    if(Number.isFinite(+d.T)) c.T = +d.T;
+}
+
 function animate(){
     const rdt = Math.min(clock.getDelta(), 0.05);
     jTick(rdt);
