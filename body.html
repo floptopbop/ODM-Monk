@@ -4,38 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>BODY FORGE</title>
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="manifest" href="manifest.json">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ODM World">
-<style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>
-<script src="three.min.js"></script>
-<script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
-<script>
-/* ODM shared · offline cache (GitHub Pages / https only, never in Koder) + one handoff store all tools on this site share */
-if('serviceWorker' in navigator && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-window.ODM_HANDOFF=window.ODM_HANDOFF||(function(){
-  const DB='ODM_SHARED_HANDOFF_V1';
-  const open=()=>new Promise((res,rej)=>{try{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});
-  const put=async(k,v)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>{db.close();res();};t.onerror=()=>{db.close();rej(t.error);};});};
-  const get=async k=>{const db=await open();return new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>{db.close();res(q.result);};q.onerror=()=>{db.close();rej(q.error);};});};
-  return{put,get};
-})();
-/* the hub tab: same spot in every tool (left edge). A tool can take it over by defining window.odmHubTab (the game opens its in-world hub). */
-addEventListener('DOMContentLoaded',()=>{
-  if(document.getElementById('odm-hub-tab'))return;
-  const a=document.createElement('a');a.id='odm-hub-tab';a.href='./';a.title='hub';a.textContent='⌂';
-  a.addEventListener('click',e=>{if(typeof window.odmHubTab==='function'){e.preventDefault();e.stopPropagation();window.odmHubTab();}});
-  document.body.appendChild(a);
-});
-</script>
-<style>
-#odm-hub-tab{position:fixed;left:0;top:42%;z-index:300;width:20px;height:38px;display:flex;align-items:center;justify-content:center;
-  background:rgba(18,18,20,.74);border:1px solid rgba(255,255,255,.18);border-left:none;border-radius:0 6px 6px 0;
-  color:#C9A455;font:12px/1 ui-monospace,Menlo,monospace;text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
-#odm-hub-tab:active{background:rgba(143,43,51,.8);color:#F3E7D3;}
-</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
     :root {
         --ink: #0a0e27; --deck: #121833; --field: #070a1c; --cream: #F3EEC3;
@@ -69,6 +38,7 @@ addEventListener('DOMContentLoaded',()=>{
     }
     .sbtn:active { background: var(--rule); }
     .sbtn.on { background: var(--rule); border-color: var(--cream); }
+    .sbtn:disabled { opacity: 0.35; pointer-events: none; }
     .spacer { flex: 1 1 auto; }
     #deckToggle .chev { display: inline-block; transition: transform .18s ease; }
     #deckToggle.collapsed .chev { transform: rotate(180deg); }
@@ -144,7 +114,7 @@ addEventListener('DOMContentLoaded',()=>{
     .acc-panel { grid-column: 1 / -1; background: var(--field); border: 1px solid var(--rule); border-radius: 4px; padding: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px 9px; }
     .acc-title { grid-column: 1 / -1; color: var(--sage); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
     .acc-list { grid-column: 1 / -1; min-height: 34px; }
-    .acc-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,1fr); gap: 5px; }
+    .acc-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
     .acc-actions button { min-width: 0; }
     .acc-note { grid-column: 1 / -1; }
     .acc-panel input[type=range] { height: 20px; }
@@ -196,11 +166,14 @@ addEventListener('DOMContentLoaded',()=>{
 <div class="app">
     <div class="stage">
         <canvas id="view"></canvas>
-        <div id="hud"><b>BODY FORGE</b> <span class="k">体</span> b9 · <span class="v" id="hudTris">0</span> tris · <span id="hudPreset">humanoid</span> · <span id="hudMsg">drag to orbit, pinch to zoom</span></div>
+        <div id="hud"><b>BODY FORGE</b> <span class="k">体</span> b12 · <span class="v" id="hudTris">0</span> tris · <span id="hudPreset">humanoid</span> · <span id="hudMsg">drag to orbit, pinch to zoom</span></div>
         <div id="err"></div>
     </div>
     <div class="scenebar">
+        <button type="button" class="sbtn" id="bUndo" disabled>Undo</button>
+        <button type="button" class="sbtn" id="bRedo" disabled>Redo</button>
         <button type="button" class="sbtn" id="bSnap">Snap</button>
+        <button type="button" class="sbtn" id="bSpin">Spin</button>
         <button type="button" class="sbtn" id="bWire">Wire</button>
         <button type="button" class="sbtn" id="bBones">Bones</button>
         <button type="button" class="sbtn" id="bFront">Front</button>
@@ -209,6 +182,7 @@ addEventListener('DOMContentLoaded',()=>{
         <button type="button" class="sbtn" id="bGuide">Guide: off</button>
         <button type="button" class="sbtn" id="bCopy">Copy JSON</button>
         <button type="button" class="sbtn on" id="bFace">Look at cam: anim</button>
+        <button type="button" class="sbtn" id="bResetTab">Reset tab</button>
         <button type="button" class="sbtn" id="bReset">Reset</button>
         <span class="spacer"></span>
         <button type="button" class="sbtn" id="deckToggle"><span class="chev">▾</span></button>
@@ -233,7 +207,6 @@ if (typeof THREE === 'undefined') showErr('Three.js did not load — check the c
 // ═══════════════════════════════════════════════════════════════
 const TABS = [['shape','Body'],['head','Face'],['hair','Hair'],['arms','Arms'],['legs','Legs'],['tail','Tail'],['pose','Pose'],['anim','Animate'],['gear','Wear'],['cyberwear','Cyberwear'],['accessories','Accessories'],['reference','Reference'],['look','Look'],['sets','Sets'],['export','Export']];
 const P_DEF = [
-    // tab, section, key, label, min, max, step, default
     ['shape','Torso','torsoLen','Torso length',0.15,1.9,.005,.56],
     ['shape','Torso','hipW','Hip width',0.035,0.56,.005,.15],
     ['shape','Torso','waistW','Waist width',0.025,0.5,.005,.125],
@@ -315,14 +288,14 @@ const P_DEF = [
     ['pose','Head','headTilt','Head nod °',-120,120,1,0],
     ['pose','Head','headTurn','Head turn °',-180,180,1,0],
 
-
     ['gear','Hat','hatSize','Hat size',0.15,4.8,.01,1],
-    ['gear','Hat','hatHeight','Hat height',-8.04,0.5,.005,.06],
+    ['gear','Hat','hatHeight','Hat height',-0.15,0.5,.005,.04],
     ['gear','Hat','hatTilt','Hat tilt °',-180,180,1,0],
     ['gear','Hoodie','hoodPad','Hoodie thickness',0.001,0.12,.001,.014],
     ['gear','Hoodie','sleeveLen','Sleeve length',0,2.5,.01,.9],
     ['gear','Hoodie','hemDrop','Hem drop',-0.1,0.3,.002,.03],
     ['gear','Mask','maskFit','Mask fit',0.375,3,.005,1.05],
+
     ['look','Build','sides','Limb sides',3,32,1,6],
     ['look','Build','limbRings','Rings per limb',1,16,1,3],
     ['look','Build','bulge','Muscle bulge',-0.2,1.3,.01,.12],
@@ -334,12 +307,14 @@ const P_DEF = [
     ['look','From image','imgOffY','Shift up / down',-2,2,.005,0],
     ['look','From image','imgSample','Sample spread',0,20,1,2],
     ['look','From image','imgBg','Background cut',0,510,1,40],
-    ['look','Depth skin','skinPush','Push strength',0,0.25,.002,.04],
+    ['look','Depth skin','skinPush','Push strength',0,0.25,.002,.03],
     ['look','Depth skin','skinMax','Max push',0.005,0.3,.005,.08],
     ['look','Depth skin','skinBack','Back mirror',0,1,.01,.7],
     ['look','Depth skin','skinBroad','Detail scale',2,80,1,18],
     ['look','Depth skin','skinSmooth','Depth smoothing',0,8,1,1],
     ['look','Depth skin','skinSubdiv','Skin detail',0,2,1,0],
+    ['look','Depth skin','skinRelax','Skin smoothing',0,8,1,2],
+    ['look','Depth skin','skinLimit','Thin-part limit',0.1,1.5,.01,.45],
 
     ['cyberwear','Shell volume','cyberShellFit','Jacket shell width ×',1.0,1.85,.01,1.18],
     ['cyberwear','Shell volume','cyberJacketDrop','Jacket hem drop',0,.55,.005,.16],
@@ -402,7 +377,6 @@ const PRESETS = {
         sides:4, limbRings:2, bulge:0, headRings:3, chestW:.19, waistW:.15, hipW:.16, torsoDepth:.6, colVar:.1,
         colBody:'#7a5a3a', colFeet:'#2e2e33'
     },
-    // A neutral, taller streetwear base. Applying it also enables a restrained starter outfit.
     techwear: {
         torsoLen:.60, hipW:.135, waistW:.105, chestW:.155, shoulderW:.205, torsoDepth:.66,
         belly:.008, lean:2, hunch:3, neckLen:.075, neckW:.052,
@@ -417,13 +391,13 @@ const PRESETS = {
     },
 };
 
-const S = {};                      // live values
+const S = {};
 let presetName = 'humanoid';
-function defaults() { for (const p of P_DEF) S[p[2]] = p[7]; for (const c of C_DEF) S[c[0]] = c[2]; S.overallScale = 1; S.imgMode = 'off'; S.imgEyes = 1; S.refVisible = false; S.refOpacity = .34; S.refScale = 1; S.refX = 0; S.refY = 0; S.hat = 'none'; S.hoodie = 'none'; S.mask = 'none'; S.hairStyle = 'swept'; S.faceMark = 'none'; S.colHat = '#2e3440'; S.colHood = '#5b6b5a'; S.colMask = '#e8e4d8'; S.cyberFrontStyle = 'closed'; S.cyberJacket = false; S.cyberPants = false; S.cyberVest = false; S.cyberHood = false; S.cyberHarness = false; S.cyberCargo = false; S.cyberShoulders = false; S.cyberCuffs = false; S.cyberBelt = false; S.cyberRig = false; S.cyberBag = false; S.cyberApron = false; S.cyberKnee = false; S.cyberShin = false; S.cyberArmStraps = false; S.cyberGaiter = false; S.accessories = []; S.accSeq = 0; S.skinOn = false; }
+function defaults() { for (const p of P_DEF) S[p[2]] = p[7]; for (const c of C_DEF) S[c[0]] = c[2]; S.overallScale = 1; S.imgMode = 'off'; S.imgEyes = 1; S.refVisible = false; S.refOpacity = .34; S.refScale = 1; S.refX = 0; S.refY = 0; S.hat = 'none'; S.hoodie = 'none'; S.mask = 'none'; S.hairStyle = 'swept'; S.faceMark = 'none'; S.colHat = '#2e3440'; S.colHood = '#5b6b5a'; S.colMask = '#e8e4d8'; S.cyberFrontStyle = 'closed'; S.cyberJacket = false; S.cyberPants = false; S.cyberVest = false; S.cyberHood = false; S.cyberHarness = false; S.cyberCargo = false; S.cyberShoulders = false; S.cyberCuffs = false; S.cyberBelt = false; S.cyberRig = false; S.cyberBag = false; S.cyberApron = false; S.cyberKnee = false; S.cyberShin = false; S.cyberArmStraps = false; S.cyberGaiter = false; S.accessories = []; S.accSeq = 0; S.skinOn = false; S.stagePreset = 'studio'; }
 defaults();
 
 // ═══════════════════════════════════════════════════════════════
-// small vector kit (plain arrays — fast, no allocation surprises)
+// small vector kit
 // ═══════════════════════════════════════════════════════════════
 const V = (x, y, z) => [x, y, z];
 const add = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
@@ -438,14 +412,14 @@ const rad = d => d * Math.PI / 180;
 function rotX(v, t) { const c = Math.cos(t), s = Math.sin(t); return [v[0], v[1]*c - v[2]*s, v[1]*s + v[2]*c]; }
 function rotY(v, t) { const c = Math.cos(t), s = Math.sin(t); return [v[0]*c + v[2]*s, v[1], -v[0]*s + v[2]*c]; }
 function rotZ(v, t) { const c = Math.cos(t), s = Math.sin(t); return [v[0]*c - v[1]*s, v[0]*s + v[1]*c, v[2]]; }
-function rotAxis(v, k, t) {          // Rodrigues
+function rotAxis(v, k, t) {
     const c = Math.cos(t), s = Math.sin(t), kv = cross(k, v), kd = dot(k, v);
     return [v[0]*c + kv[0]*s + k[0]*kd*(1-c), v[1]*c + kv[1]*s + k[1]*kd*(1-c), v[2]*c + kv[2]*s + k[2]*kd*(1-c)];
 }
 function bendAxis(d) { const a = cross(d, [0,0,1]); return len(a) < 1e-4 ? [1,0,0] : nrm(a); }
 
 // ═══════════════════════════════════════════════════════════════
-// MESH BUILDER — parts are lofted tubes; every triangle is checked to face out
+// MESH BUILDER
 // ═══════════════════════════════════════════════════════════════
 let POS = [], COL = [], PART = [], KF = [], hashN = 0, TRI_KEEP = null;
 function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255)/255, (n >> 8 & 255)/255, (n & 255)/255]; }
@@ -455,14 +429,12 @@ function tri(a, b, c, col, outRef, part) {
     if (dot(n, sub(g, outRef)) < 0) { const t = b; b = c; c = t; n = mul(n, -1); }
     if (TRI_KEEP && !TRI_KEEP(nrm(n), g)) return;
     POS.push(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2]);
-    // deterministic facet variation
     hashN++;
     const h = Math.sin(hashN * 127.1 + 311.7) * 43758.5453, r = h - Math.floor(h);
     const k = 1 + S.colVar * (r - 0.5) * 2;
     for (let i = 0; i < 3; i++) COL.push(col[0]*k, col[1]*k, col[2]*k);
     PART.push(part); KF.push(k);
 }
-// rings: [{c, a, b, ra, rb}] — a/b are the two cross-section axes
 function loft(rings, sides, col, part, capStart = true, capEnd = true) {
     const off = Math.PI / sides, R = rings.map(r => {
         const pts = [];
@@ -486,7 +458,6 @@ function loft(rings, sides, col, part, capStart = true, capEnd = true) {
     if (capStart && R.length > 1) cap(0, 1);
     if (capEnd && R.length > 1) cap(R.length - 1, R.length - 2);
 }
-// a straight limb segment: start → end, radii taper with a mid bulge
 function limb(p0, p1, r0, r1, col, part, flat = 1, rings = null) {
     const d = nrm(sub(p1, p0)), a = (() => { const t = cross(d, [0,0,1]); return len(t) < 1e-4 ? [1,0,0] : nrm(t); })();
     const b = nrm(cross(a, d)), n = rings || S.limbRings, out = [];
@@ -497,10 +468,15 @@ function limb(p0, p1, r0, r1, col, part, flat = 1, rings = null) {
     loft(out, S.sides, col, part);
 }
 
+// Structured low-poly box/pouch helper: 8-corner beveled block oriented along (right, up, fwd)
+function box3D(c, right, up, fwd, hw, hh, hd, col, part, bevel = 0.84) {
+    const mk = (dy, s) => ({ c: add(c, mul(up, dy)), a: right, b: fwd, ra: hw * s * 1.15, rb: hd * s * 1.15 });
+    loft([mk(-hh, bevel), mk(-hh * .45, 1), mk(hh * .45, 1), mk(hh, bevel)], 4, col, part);
+}
+
 // ═══════════════════════════════════════════════════════════════
-// SKELETON + BODY
+// SKELETON + BODY + REWORKED CLOTHING
 // ═══════════════════════════════════════════════════════════════
-// a thin open tube wrapped round a limb segment at parameter t: straps, cinches, bands
 function limbBand(p0, p1, r0, r1, t, flat, width, col, part, pad = 1.05) {
     const d = nrm(sub(p1, p0)), a = (() => { const q = cross(d, [0,0,1]); return len(q) < 1e-4 ? [1,0,0] : nrm(q); })();
     const b = nrm(cross(a, d)), r = (r0 + (r1 - r0) * t) * (1 + S.bulge * Math.sin(Math.PI * t)) * pad;
@@ -510,13 +486,13 @@ function limbBand(p0, p1, r0, r1, t, flat, width, col, part, pad = 1.05) {
 }
 let BONES = [], HAND = null, LIMBS = [], ACC_ANCHORS = {}, RIG = {}, rigDirty = true;
 function buildBody() {
-    POS = []; COL = []; PART = []; KF = []; hashN = 0; BONES = []; LIMBS = []; ACC_ANCHORS = {}; TRI_KEEP = null; RIG = { arm: {}, leg: {}, tail: [] }; rigDirty = true;
+    POS = []; COL = []; PART = []; KF = []; hashN = 0; BONES = []; BONE_G = []; LIMBS = []; ACC_ANCHORS = {}; TRI_KEEP = null; RIG = { arm: {}, leg: {}, tail: [] }; rigDirty = true;
     const cBody = hexRGB(S.colBody), cHead = hexRGB(S.colHead), cSkin = hexRGB(S.colSkin),
           cHand = hexRGB(S.colHands), cFeet = hexRGB(S.colFeet), cEyes = hexRGB(S.colEyes),
           cHair = hexRGB(S.colHair || '#29252a'), cLips = hexRGB(S.colLips || '#8f5557');
     const X = [1,0,0], Y = [0,1,0], Z = [0,0,1];
 
-    // spine: pelvis → waist → chest → neck base
+    // spine: pelvis -> waist -> chest -> neck base
     const segL = [.35, .35, .30].map(f => f * S.torsoLen);
     const ang = [rad(S.lean), rad(S.lean + S.hunch * .45), rad(S.lean + S.hunch)];
     const Sp = [[0,0,0]];
@@ -533,14 +509,14 @@ function buildBody() {
           ring(1, S.waistW, S.waistW * D + S.belly, S.belly * .6),
           ring(2, S.chestW, S.chestW * D + S.belly * .4, S.belly * .25),
           ring(3, S.shoulderW * .82, S.chestW * D * .7)], S.sides < 5 ? 4 : Math.max(6, S.sides), cBody, 'torso');
-    BONES.push([Sp[0], Sp[1]], [Sp[1], Sp[2]], [Sp[2], Sp[3]]);
+    BONES.push([Sp[0], Sp[1]], [Sp[1], Sp[2]], [Sp[2], Sp[3]]); BONE_G.push('torso', 'torso', 'torso');
     RIG.sp = Sp;
 
-    // neck + head (the head stays roughly upright whatever the spine does)
+    // neck + head
     const neckDir = rotX(Y, ang[2] * .5);
     const N0 = add(Sp[3], mul(neckDir, -S.neckW * .4)), N1 = add(Sp[3], mul(neckDir, S.neckLen));
     limb(N0, add(N1, mul(neckDir, S.headH * .25)), S.neckW, S.neckW * .95, cBody, 'neck', 1, 2);
-    BONES.push([Sp[3], N1]);
+    BONES.push([Sp[3], N1]); BONE_G.push('torso');
     RIG.neck = [Sp[3], N1];
     let hu = rotX(Y, rad(S.headTilt)), hf = rotX(Z, rad(S.headTilt));
     hu = rotY(hu, rad(S.headTurn)); hf = rotY(hf, rad(S.headTurn));
@@ -568,8 +544,7 @@ function buildBody() {
             ra: S.headW * sn * widthProfile, rb: S.headD * sn * depthProfile });
     }
     loft(hr, Math.max(4, S.sides), cHead, 'head');
-    BONES.push([N1, add(H, mul(hu, S.headH))]);
-    // depth of the head's front surface at a given height
+    BONES.push([N1, add(H, mul(hu, S.headH))]); BONE_G.push('head');
     const frontAt = y => S.headD * Math.sqrt(Math.max(0.05, 1 - (y / S.headH) ** 2));
     if (S.snoutLen > 0.001) {
         const sy = S.snoutY, f0 = frontAt(sy) * .55;
@@ -590,7 +565,6 @@ function buildBody() {
               { c: e2t, a: hf, b: hu, ra: S.earSize * .25, rb: S.earSize * .32 }], Math.max(5, S.sides), cSkin, 'ear');
     }
 
-    // Brows, eyelid proportions, and a small mouth give the face actual sculptable landmarks.
     for (const sgn of [-1, 1]) {
         const eyeY = S.eyeY;
         const tilt = rad(S.eyeTilt || 0) * sgn;
@@ -605,7 +579,6 @@ function buildBody() {
     const mouthR = add(mouthBase, mul(hs, S.mouthW * .5));
     limb(add(mouthL, mul(hu, S.lipFull * .18)), add(mouthR, mul(hu, S.lipFull * .18)), S.lipFull, S.lipFull * .55, cLips, 'lips', .45, 2);
 
-    // Optional face paint is also real geometry and is carried by mesh exports.
     const markStyle = S.faceMark || 'none';
     if (markStyle !== 'none') {
         const cMark = hexRGB(S.colMark || '#8f5557'), mw = .0015 * (S.markScale || 1);
@@ -630,7 +603,6 @@ function buildBody() {
         }
     }
 
-    // Hair is generated from the same head axes, so it follows head tilt and turn.
     const style = S.hairStyle || 'none';
     if (style !== 'none') {
         const endPhi = clamp(S.hairLine || 1.34, .95, 1.65);
@@ -678,7 +650,7 @@ function buildBody() {
         }
     }
 
-    // arms (built on the right, mirrored to the left)
+    // arms
     const J = add(add(Sp[2], mul(sub(Sp[3], Sp[2]), .72)), [S.shoulderW, 0, 0]);
     let dU = rotZ(X, -rad(S.armDown)); dU = rotY(dU, -rad(S.armFwd)); dU = nrm(dU);
     const dF = nrm(rotAxis(dU, bendAxis(dU), rad(S.elbow)));
@@ -694,17 +666,32 @@ function buildBody() {
         ACC_ANCHORS['elbow' + sideName] = { p: e, axes: [armA, f, armB] };
         ACC_ANCHORS['wrist' + sideName] = { p: w, axes: [armA, f, armB] };
         limb(add(j, mul(u, -S.armW * .6)), add(e, mul(u, S.forearmW * .4)), S.armW * 1.05, S.forearmW, cBody, 'arm');
-        limb(e, add(w, mul(f, S.wristW * .3)), S.forearmW, S.wristW, side > 0 ? cBody : cBody, 'arm');
+        limb(e, add(w, mul(f, S.wristW * .3)), S.forearmW, S.wristW, cBody, 'arm');
         if (S.cyberJacket) {
-            const shell=hexRGB(S.colCyberSleeve || S.colCyberShell), bulk=Math.max(1,Number(S.cyberSleeveBulk)||1);
+            const shell=hexRGB(S.colCyberSleeve || S.colCyberShell), layerC=hexRGB(S.colCyberLayer), bulk=Math.max(1,Number(S.cyberSleeveBulk)||1);
             const end=add(e,mul(f,fL*clamp(Number(S.cyberSleeveLength)||1,.2,1.65)));
             const start=add(j,mul(u,-S.armW*.12));
-            limb(start,add(e,mul(u,S.forearmW*.12)),S.armW*bulk+S.armW*.10,S.forearmW*bulk+S.forearmW*.08,shell,'cyber:sleeve',1.08,Math.max(3,S.limbRings));
-            limb(add(e,mul(f,-S.forearmW*.08)),end,S.forearmW*bulk+S.forearmW*.08,Math.max(S.wristW,S.forearmW*.72)*bulk,shell,'cyber:sleeve',1.06,Math.max(3,S.limbRings));
-            if (S.cyberShoulders) limb(add(j,mul(u,-S.armW*.20)),add(j,mul(u,S.armW*1.55)),S.armW*2.0*bulk,S.armW*1.70*bulk,hexRGB(S.colCyberLayer),'cyber:shoulder',1.0,4);
+            // Tapered articulated sleeve with elbow gusset & forearm panel
+            limb(start,add(e,mul(u,S.forearmW*.12)),S.armW*bulk+S.armW*.08,S.forearmW*bulk+S.forearmW*.07,shell,'cyber:sleeve',1.06,Math.max(3,S.limbRings));
+            limb(add(e,mul(f,-S.forearmW*.08)),end,S.forearmW*bulk+S.forearmW*.08,Math.max(S.wristW,S.forearmW*.72)*bulk,shell,'cyber:sleeve',1.05,Math.max(3,S.limbRings));
+            limbBand(add(e,mul(f,-S.forearmW*.08)),end,S.forearmW*bulk+S.forearmW*.08,Math.max(S.wristW,S.forearmW*.72)*bulk,.12,1.05,S.forearmW*.45,layerC,'cyber:sleeve',1.03);
+            if (S.cyberShoulders) {
+                // Sculpted layered shoulder cap instead of a protruding cylinder
+                const shU = nrm(add(u, [side*.22, .65, 0])), shA = nrm(cross(shU, Z)), shB = nrm(cross(shA, shU));
+                const capC = add(j, [side*S.armW*.25, S.armW*.42, 0]);
+                const shR = S.armW * 1.48 * bulk * clamp(Number(S.cyberShoulderFit)||1.2, .85, 1.8) * .85;
+                loft([
+                    {c:add(capC,mul(shU,-S.armW*.55)), a:shA, b:shB, ra:shR*.92, rb:shR*.86},
+                    {c:capC, a:shA, b:shB, ra:shR*1.04, rb:shR*.95},
+                    {c:add(capC,mul(shU,S.armW*.42)), a:shA, b:shB, ra:shR*.65, rb:shR*.58}
+                ], Math.max(6, S.sides), layerC, 'cyber:shoulder');
+                limbBand(start, add(e,mul(u,S.forearmW*.12)), S.armW*bulk+S.armW*.08, S.forearmW*bulk+S.forearmW*.07, .14, 1.06, Math.max(.008, S.armW*.22), hexRGB(S.colCyberAccent), 'cyber:shoulder', 1.06);
+            }
             if (S.cyberCuffs) {
-                const back=add(end,mul(f,-Math.max(.012,S.wristW*.55))), cuff=add(end,mul(f,.012));
-                limb(back,cuff,Math.max(S.wristW*.92,S.armW*.22)*bulk*(Number(S.cyberCuffBulk)||1),Math.max(S.wristW*.92,S.armW*.22)*bulk*(Number(S.cyberCuffBulk)||1),hexRGB(S.colCyberHardware),'cyber:cuff',1,3);
+                const back=add(end,mul(f,-Math.max(.016,S.wristW*.65))), cuff=add(end,mul(f,.010));
+                const cr = Math.max(S.wristW*.95, S.armW*.24)*bulk*(Number(S.cyberCuffBulk)||1);
+                limb(back, cuff, cr*1.02, cr*.96, layerC, 'cyber:cuff', 1.04, 3);
+                limbBand(back, cuff, cr*1.02, cr*.96, .5, 1.04, .006, hexRGB(S.colCyberHardware), 'cyber:cuff', 1.05);
             }
         }
         if (S.cyberArmStraps) {
@@ -717,26 +704,27 @@ function buildBody() {
             limbBand(up[0], up[1], up[2], up[3], .56, up[4], asw, acol, 'cyber:strap-arm', 1.06);
             limbBand(lo[0], lo[1], lo[2], lo[3], .40, lo[4], asw, acol, 'cyber:strap-arm', 1.06);
         }
-        // flat paw: thin across the palm, wide the other way
         const a = (() => { const t = cross(f, [0,0,1]); return len(t) < 1e-4 ? [1,0,0] : nrm(t); })(), b = nrm(cross(a, f));
         loft([{ c: w, a, b, ra: S.handT, rb: S.handW * .8 },
               { c: add(w, mul(f, S.handL * .55)), a, b, ra: S.handT, rb: S.handW },
               { c: tip, a, b, ra: S.handT * .7, rb: S.handW * .7 }], Math.max(4, S.sides), cHand, 'hand');
-        BONES.push([j, e], [e, w], [w, tip]);
+        BONES.push([j, e], [e, w], [w, tip]); { const g = side > 0 ? 'armP' : 'armN'; BONE_G.push(g, g, g); }
         RIG.arm[sideName] = { j, e, w };
         if (side > 0) HAND = tip;
         LIMBS.push({ grp: side > 0 ? 'armP' : 'armN', root: j, tip });
         if (S.hoodie !== 'none') {
-            const pad = S.hoodPad, cH = hexRGB(S.colHood);
-            limb(add(j, mul(u, -S.armW * .9)), add(e, mul(u, S.forearmW * .5)), S.armW * 1.05 + pad, S.forearmW + pad, cH, 'hood');
+            const pad = S.hoodPad, cH = hexRGB(S.colHood), cHTrim = cH.map(v => v * .78);
+            limb(add(j, mul(u, -S.armW * .8)), add(e, mul(u, S.forearmW * .5)), S.armW * 1.08 + pad, S.forearmW + pad * 1.05, cH, 'hood');
             if (S.sleeveLen > .02) {
                 const sEnd = add(e, mul(f, fL * S.sleeveLen));
-                limb(e, sEnd, S.forearmW + pad, (S.forearmW + (S.wristW - S.forearmW) * S.sleeveLen) + pad * 1.3, cH, 'hood', 1, 2);
+                const cuffR = (S.forearmW + (S.wristW - S.forearmW) * S.sleeveLen) + pad * 1.15;
+                limb(e, sEnd, S.forearmW + pad * 1.05, cuffR, cH, 'hood', 1, 2);
+                limbBand(e, sEnd, S.forearmW + pad * 1.05, cuffR, .94, 1, .016, cHTrim, 'hood', 1.04);
             }
         }
     }
 
-    // legs
+    // legs (kept crisp, trousers preserved)
     const Hj = add(Sp[0], [S.hipW * .55, -S.hipW * .1, 0]);
     let dT = rotZ([0,-1,0], rad(S.legSpread)); dT = rotX(dT, -rad(S.legFwd)); dT = nrm(dT);
     const dS = nrm(rotAxis(dT, bendAxis(dT), -rad(S.knee)));
@@ -759,30 +747,23 @@ function buildBody() {
             limb(add(k,mul(s,-S.kneeW*.10)),add(an,mul(s,S.ankleW*.15)),S.kneeW*bulk*.96,S.ankleW*bulk*taper,shell,'cyber:pants',1.05,Math.max(3,S.limbRings));
         }
         if (S.cyberCargo && Number(S.cyberCargoScale)>0) {
-            const cs=clamp(Number(S.cyberCargoScale)||1,0,2.5), pc=add(add(h,mul(t,tL*.43)),[side*S.thighW*.70,0,S.thighW*.58]);
-            const plen=Math.max(.035,tL*.34)*cs, pw=Math.max(.012,S.thighW*.52)*cs, pd=Math.max(.008,S.thighW*.30)*cs;
-            const cargo=hexRGB(S.colCyberCargo || S.colCyberLayer);
-            loft([
-                {c:add(pc,mul(t,-plen*.5)),a:legA,b:legB,ra:pw*.78,rb:pd*.78},
-                {c:pc,a:legA,b:legB,ra:pw,rb:pd},
-                {c:add(pc,mul(t,plen*.5)),a:legA,b:legB,ra:pw*.84,rb:pd*.84}
-            ],Math.max(6,S.sides),cargo,'cyber:cargo');
-            const flap=add(pc,mul(t,plen*.22));
-            limb(add(flap,mul(t,-plen*.18)),add(flap,mul(t,plen*.18)),Math.max(.002,S.cyberStrapWidth*.55),Math.max(.002,S.cyberStrapWidth*.55),hexRGB(S.colCyberAccent),'cyber:cargo-detail',.7,3);
+            const cs=clamp(Number(S.cyberCargoScale)||1,0,2.5), pc=add(add(h,mul(t,tL*.43)),[side*S.thighW*.72,0,S.thighW*.54]);
+            const plen=Math.max(.035,tL*.30)*cs, pw=Math.max(.012,S.thighW*.48)*cs, pd=Math.max(.008,S.thighW*.26)*cs;
+            const cargo=hexRGB(S.colCyberCargo || S.colCyberLayer), cargoFlap=hexRGB(S.colCyberLayer);
+            box3D(pc, legA, t, legB, pw, plen*.5, pd, cargo, 'cyber:cargo', .88);
+            // Overhanging top flap + snap hardware
+            box3D(add(pc, mul(t, plen*.34)), legA, t, legB, pw*1.04, plen*.16, pd*1.12, cargoFlap, 'cyber:cargo', .92);
+            const fl = add(add(pc, mul(t, plen*.24)), mul(legB, pd*1.16));
+            limb(add(fl, mul(legA, -pw*.35)), add(fl, mul(legA, pw*.35)), Math.max(.002, S.cyberStrapWidth*.45), Math.max(.002, S.cyberStrapWidth*.45), hexRGB(S.colCyberAccent), 'cyber:cargo-detail', .6, 2);
         }
         if (S.cyberKnee) {
             const kp = clamp(Number(S.cyberKneePadScale) || 1, .5, 2), kb = S.cyberPants ? Math.max(1, Number(S.cyberPantBulk) || 1) * .98 : 1;
             const kd = nrm(add(t, s)), ka = (() => { const q = cross(kd, [0,0,1]); return len(q) < 1e-4 ? [1,0,0] : nrm(q); })(), kbx = nrm(cross(ka, kd));
-            const kw = S.kneeW * kb * .78 * kp, kl = S.kneeW * kb * 2.1 * kp, kdp = Math.max(.006, S.kneeW * .2 * kp);
-            const kc = add(k, mul(kbx, S.kneeW * kb * 1.04 + kdp * .15));
-            loft([
-                { c: add(kc, mul(kd, -kl * .5)),  a: ka, b: kbx, ra: kw * .55, rb: kdp * .55 },
-                { c: add(kc, mul(kd, -kl * .27)), a: ka, b: kbx, ra: kw * .95, rb: kdp },
-                { c: add(kc, mul(kd,  kl * .27)), a: ka, b: kbx, ra: kw * .95, rb: kdp },
-                { c: add(kc, mul(kd,  kl * .5)),  a: ka, b: kbx, ra: kw * .55, rb: kdp * .55 }
-            ], Math.max(6, S.sides), hexRGB(S.colCyberCargo || S.colCyberLayer), 'cyber:knee');
-            const khw = clamp(Number(S.cyberHardwareScale) || 0, 0, 2), kr = Math.max(.0008, (Number(S.cyberStrapWidth) || .014) * .25 * khw);
-            if (khw > 0) { const kf = add(kc, mul(kbx, kdp)); limb(add(kf, mul(ka, -kw * 1.02)), add(kf, mul(ka, kw * 1.02)), kr, kr, hexRGB(S.colCyberHardware), 'cyber:knee', .6, 3); }
+            const kw = S.kneeW * kb * .76 * kp, kl = S.kneeW * kb * 1.85 * kp, kdp = Math.max(.007, S.kneeW * .22 * kp);
+            const kc = add(k, mul(kbx, S.kneeW * kb * 1.02 + kdp * .15));
+            box3D(kc, ka, kd, kbx, kw, kl*.5, kdp, hexRGB(S.colCyberCargo || S.colCyberLayer), 'cyber:knee', .72);
+            const khw = clamp(Number(S.cyberHardwareScale) || 0, 0, 2), kr = Math.max(.001, (Number(S.cyberStrapWidth) || .014) * .28 * khw);
+            if (khw > 0) { const kf = add(kc, mul(kbx, kdp*1.05)); limb(add(kf, mul(ka, -kw * .85)), add(kf, mul(ka, kw * .85)), kr, kr, hexRGB(S.colCyberHardware), 'cyber:knee', .6, 2); }
         }
         if (S.cyberShin) {
             const n = clamp(Math.round(Number(S.cyberStrapCount) || 2), 1, 4), ssw = Math.max(.004, Number(S.cyberStrapWidth) || .014) * 1.15, shw = clamp(Number(S.cyberHardwareScale) || 0, 0, 2);
@@ -802,13 +783,12 @@ function buildBody() {
         loft([{ c: add(an, [0, -fh * .5, -fl * .2]), a: X, b: Y, ra: S.footW * .85, rb: fh * .5 },
               { c: add(an, [0, -fh * .5, fl * .3]), a: X, b: Y, ra: S.footW, rb: fh * .5 },
               { c: add(an, [0, -fh * .6, fl * .78]), a: X, b: Y, ra: S.footW * .85, rb: fh * .35 }], Math.max(4, S.sides), cFeet, 'foot');
-        BONES.push([h, k], [k, an], [an, add(an, [0, -fh * .5, fl * .78])]);
+        BONES.push([h, k], [k, an], [an, add(an, [0, -fh * .5, fl * .78])]); { const g = side > 0 ? 'legP' : 'legN'; BONE_G.push(g, g, g); }
         RIG.leg[legSideName] = { h, k, an };
         LIMBS.push({ grp: side > 0 ? 'legP' : 'legN', root: h, tip: add(an, [0, -fh * .6, fl * .78]) });
     }
 
-    // ── CYBERWEAR SILHOUETTE LAYERS ──
-    // These are deliberately rigid fitted shells: no cloth solver, but real, editable geometry.
+    // ── REWORKED CYBERWEAR & APPAREL SILHOUETTE LAYERS ──
     const cShell=hexRGB(S.colCyberShell), cLayer=hexRGB(S.colCyberLayer), cAccent=hexRGB(S.colCyberAccent), cHardware=hexRGB(S.colCyberHardware), cHood=hexRGB(S.colCyberHood || S.colCyberShell);
     const fit=clamp(Number(S.cyberShellFit)||1.18,1,1.85), jacketDrop=clamp(Number(S.cyberJacketDrop)||0,0,.55);
     const cyberRing=(i,w,d,shift=0)=>ring(i,w,d,shift);
@@ -823,14 +803,12 @@ function buildBody() {
         const c=add(p1,mul(across,-width*.5)), q=add(p1,mul(across,width*.5));
         const ref=add(mul(add(add(a,b),add(c,q)),.25),[0,0,-.025]);
         tri(a,b,c,col,ref,part); tri(a,c,q,col,ref,part);
-        // narrow raised edge rails give webbing a readable physical thickness
-        limb(a,q,Math.max(.001,width*.055),Math.max(.001,width*.055),col,part,1,2);
-        limb(b,c,Math.max(.001,width*.055),Math.max(.001,width*.055),col,part,1,2);
+        limb(a,q,Math.max(.001,width*.06),Math.max(.001,width*.06),col,part,1,2);
+        limb(b,c,Math.max(.001,width*.06),Math.max(.001,width*.06),col,part,1,2);
     };
-    // shell-aware surface helpers shared by the techwear layers below
     const frontOff = S.cyberFrontStyle === 'offset' ? -S.chestW * .22 : 0;
     const ringBase = [[S.hipW, S.hipW * D, 0], [S.waistW, S.waistW * D + S.belly, S.belly * .6], [S.chestW, S.chestW * D + S.belly * .4, S.belly * .25], [S.shoulderW * .82, S.chestW * D * .7, 0]];
-    const shellScale = i => S.cyberJacket ? fit * [1.06, 1.08, 1.08, clamp(Number(S.cyberShoulderFit) || 1.2, .8, 2.1)][i] : (S.cyberVest ? fit * [1, .98, 1.02, .94][i] : 1);
+    const shellScale = i => S.cyberJacket ? fit * [1.05, 1.07, 1.07, clamp(Number(S.cyberShoulderFit) || 1.2, .8, 2.1)][i] : (S.cyberVest ? fit * [1, .98, 1.02, .94][i] : 1);
     const shellRingAt = i => { const sc = shellScale(i), b = ringBase[i]; return ring(i, b[0] * sc, b[1] * sc, b[2]); };
     const onShell = (i, x, extra = 0) => { const rr = shellRingAt(i), u = clamp(x / rr.ra, -.98, .98); return add(add(rr.c, mul(X, x)), mul(rr.b, rr.rb * Math.sqrt(1 - u * u) + extra)); };
     const bandSides = (S.cyberJacket || S.cyberVest) ? Math.max(8, S.sides) : (S.sides < 5 ? 4 : Math.max(6, S.sides));
@@ -840,112 +818,146 @@ function buildBody() {
         loft([mk(-hh), mk(hh)], bandSides, col, part, false, false);
         return rr;
     };
-    if(S.cyberJacket){
+
+    if (S.cyberJacket) {
         const rake=clamp(Number(S.cyberHemRake)||0,0,.3), tau=rake*2, hd=dirAt(0), hb=nrm(cross(X,hd));
         const hemC=add(Sp[0],mul(hd,-(jacketDrop+rake*.3)));
-        const hem={c:hemC,a:X,b:nrm(add(mul(hb,Math.cos(tau)),mul(hd,Math.sin(tau)))),ra:S.hipW*fit*1.04,rb:S.hipW*D*fit*1.05};
-        const r0=cyberRing(0,S.hipW*fit*1.06,S.hipW*D*fit*1.08);
-        const r1=cyberRing(1,S.waistW*fit*1.08,(S.waistW*D+S.belly)*fit*1.08,S.belly*.6);
-        const r2=cyberRing(2,S.chestW*fit*1.08,(S.chestW*D+S.belly*.4)*fit*1.08,S.belly*.25);
+        const hem={c:hemC,a:X,b:nrm(add(mul(hb,Math.cos(tau)),mul(hd,Math.sin(tau)))),ra:S.hipW*fit*1.03,rb:S.hipW*D*fit*1.04};
+        const r0=cyberRing(0,S.hipW*fit*1.05,S.hipW*D*fit*1.07);
+        const r1=cyberRing(1,S.waistW*fit*1.07,(S.waistW*D+S.belly)*fit*1.07,S.belly*.6);
+        const r2=cyberRing(2,S.chestW*fit*1.07,(S.chestW*D+S.belly*.4)*fit*1.07,S.belly*.25);
         const shoulder=clamp(Number(S.cyberShoulderFit)||1.2,.8,2.1);
         const r3=cyberRing(3,S.shoulderW*.82*fit*shoulder,S.chestW*D*.70*fit*shoulder);
         const oldKeep=TRI_KEEP;
-        if(S.cyberFrontStyle==='split'||S.cyberFrontStyle==='offset'){
+        if (S.cyberFrontStyle==='split'||S.cyberFrontStyle==='offset') {
             const fwd=nrm(add(r2.b,r3.b));
             TRI_KEEP=(n,g)=>{
                 if(oldKeep && !oldKeep(n,g)) return false;
-                const inFront=dot(n,fwd)>.46, inMiddle=Math.abs(g[0]-frontOff)<Math.max(.008,S.chestW*.24);
-                return !(inFront && inMiddle && g[1]<Sp[3][1] && g[1]>Sp[0][1]-.02);
+                const inFront=dot(n,fwd)>.46, inMiddle=Math.abs(g[0]-frontOff)<Math.max(.008,S.chestW*.20);
+                return !(inFront && inMiddle && g[1]<Sp[3][1] && g[1]>Sp[0][1]-jacketDrop);
             };
         }
         loft([hem,r0,r1,r2,r3],Math.max(8,S.sides),cShell,'cyber:jacket',false,false);
         TRI_KEEP=oldKeep;
-        // raised front zip / storm flap
-        const zipTop=frontPoint(3,0,.012), zipBottom=frontPoint(0,0,.012), hw=clamp(Number(S.cyberHardwareScale)||0,0,2);
-        if(S.cyberFrontStyle==='offset'){ const wo=Math.max(.008,S.chestW*.24)*.96, zr=Math.max(.0005,S.cyberStrapWidth*.20*hw); limb(onShell(0,frontOff+wo,.012),onShell(3,frontOff+wo,.012),zr,zr,cHardware,'cyber:zipper',.55,3); }
-        if(S.cyberFrontStyle==='closed') limb(zipBottom,zipTop,Math.max(.0005,S.cyberStrapWidth*.20*hw),Math.max(.0005,S.cyberStrapWidth*.20*hw),cHardware,'cyber:zipper',.55,3);
-    }
-    if(S.cyberVest){
-        const vr1=cyberRing(1,S.waistW*fit*.98,(S.waistW*D+S.belly)*fit*.99);
-        const vr2=cyberRing(2,S.chestW*fit*1.02,(S.chestW*D+S.belly*.4)*fit*1.02);
-        const vr3=cyberRing(3,S.shoulderW*.82*fit*.94,S.chestW*D*.7*fit*.94);
-        loft([vr1,vr2,vr3],Math.max(8,S.sides),cLayer,'cyber:vest',false,false);
-        const l0=frontPoint(3,-S.shoulderW*.43,.025), l1=frontPoint(1,-S.waistW*.48,.025);
-        const r0=frontPoint(3,S.shoulderW*.43,.025), r1=frontPoint(1,S.waistW*.48,.025);
-        cyberRibbon(l0,l1,Math.max(.004,S.chestW*.11),cAccent,'cyber:vest-panel');
-        cyberRibbon(r0,r1,Math.max(.004,S.chestW*.11),cAccent,'cyber:vest-panel');
-    }
-    if(S.cyberHarness){
-        const sw=Math.max(.003,Number(S.cyberStrapWidth)||.014), asym=clamp(Number(S.cyberAsymmetry)||0,0,.28);
-        const leftTop=frontPoint(3,-S.shoulderW*.48,.018), rightTop=frontPoint(3,S.shoulderW*.48,.018);
-        const leftLow=frontPoint(1,-S.waistW*.48,.022), rightLow=frontPoint(1,S.waistW*.48,.022);
-        cyberRibbon(leftTop,add(rightLow,[asym,0,.006]),sw,cAccent,'cyber:harness');
-        cyberRibbon(rightTop,add(leftLow,[-asym,0,.006]),sw,cLayer,'cyber:harness');
-        // buckle bars at the crossing point
-        const mid=mul(add(add(leftTop,rightLow),add(rightTop,leftLow)),.25);
-        const hw=clamp(Number(S.cyberHardwareScale)||0,0,2);
-        limb(add(mid,[-sw*.9,0,.012]),add(mid,[sw*.9,0,.012]),Math.max(.0005,sw*.16*hw),Math.max(.0005,sw*.16*hw),cHardware,'cyber:buckle',.6,3);
-        limb(add(mid,[0,-sw*.85,.012]),add(mid,[0,sw*.85,.012]),Math.max(.0005,sw*.14*hw),Math.max(.0005,sw*.14*hw),cHardware,'cyber:buckle',.6,3);
-    }
-    if(S.cyberPanelScale>0 && S.cyberJacket){
-        const ps=clamp(Number(S.cyberPanelScale)||0,0,2.5), w=Math.max(.001,S.cyberStrapWidth*.17*ps);
-        const shoulder=frontPoint(3,-S.shoulderW*.56,.014), waist=frontPoint(1,-S.waistW*.56,.014);
-        cyberRibbon(shoulder,waist,w,cLayer,'cyber:panel');
-        const asym=clamp(Number(S.cyberAsymmetry)||0,0,.28);
-        cyberRibbon(frontPoint(2,S.chestW*.22+asym,.016),frontPoint(1,S.waistW*.30,.016),w*.72,cAccent,'cyber:panel');
+
+        // Structured hem band & upper chest yoke seam
+        const hemTrim = { ...hem, c: add(hemC, mul(hd, -.016)), ra: hem.ra*1.02, rb: hem.rb*1.02 };
+        loft([hemTrim, { ...hem, ra: hem.ra*1.02, rb: hem.rb*1.02 }], Math.max(8, S.sides), cLayer, 'cyber:jacket', false, false);
+        torsoBand(2, 1.015, S.torsoLen*.05, .010, cLayer, 'cyber:jacket');
+
+        // Clean tailored front storm-flap / lapels + hardware zip
+        const hw=clamp(Number(S.cyberHardwareScale)||0,0,2), zr=Math.max(.0015,S.cyberStrapWidth*.22*hw);
+        if (S.cyberFrontStyle==='closed') {
+            cyberRibbon(onShell(0,0,.010), onShell(3,0,.010), Math.max(.016, S.chestW*.13), cLayer, 'cyber:jacket');
+            if (hw>0) limb(onShell(0,0,.016), onShell(3,0,.016), zr, zr, cHardware, 'cyber:zipper', .55, 3);
+        } else {
+            const wo = Math.max(.008, S.chestW*.20);
+            for (const sgn of [-1, 1]) {
+                const lx = frontOff + sgn * wo;
+                cyberRibbon(onShell(0, lx, .009), onShell(3, lx, .009), Math.max(.012, S.chestW*.09), cLayer, 'cyber:jacket');
+            }
+            if (hw>0) {
+                const zx = S.cyberFrontStyle==='offset' ? frontOff + wo : frontOff - wo;
+                limb(onShell(0, zx, .014), onShell(3, zx, .014), zr, zr, cHardware, 'cyber:zipper', .55, 3);
+            }
+        }
     }
 
-    // ── techwear extension layers: belt, chest rig, hip bag, front apron ──
+    if (S.cyberVest) {
+        // Tailored tactical vest: front/back armor plates + shoulder straps + side cinch bands
+        const vFit = S.cyberJacket ? fit * 1.07 : fit * 1.02;
+        const fCenter = mul(add(Sp[1], Sp[2]), .5);
+        const vFwd = nrm(dirAt(2)), vF = nrm(cross(X, vFwd));
+        const plateW = S.chestW * vFit * .74, plateH = S.torsoLen * .28, plateD = .016;
+        // Front & back vest plates
+        box3D(add(fCenter, mul(vF, S.chestW*D*vFit*.96)), X, vFwd, vF, plateW, plateH, plateD, cLayer, 'cyber:vest', .80);
+        box3D(add(fCenter, mul(vF, -S.chestW*D*vFit*.94)), X, vFwd, mul(vF,-1), plateW*.96, plateH*1.04, plateD*.9, cLayer, 'cyber:vest', .82);
+        // Shoulder straps connecting front & back plates over the collarbones
+        for (const sgn of [-1, 1]) {
+            const pF = add(add(Sp[3], mul(X, sgn*S.shoulderW*.46)), mul(vF, S.chestW*D*vFit*.65));
+            const pT = add(Sp[3], mul(X, sgn*S.shoulderW*.46));
+            const pB = add(add(Sp[3], mul(X, sgn*S.shoulderW*.46)), mul(vF, -S.chestW*D*vFit*.65));
+            cyberRibbon(pF, add(pT, [0,.018,0]), Math.max(.024, S.chestW*.18), cLayer, 'cyber:vest');
+            cyberRibbon(add(pT, [0,.018,0]), pB, Math.max(.024, S.chestW*.18), cLayer, 'cyber:vest');
+            cyberRibbon(add(pF,[0,-.02,.008]), add(pF,[0,-.09,.008]), Math.max(.010, S.chestW*.08), cAccent, 'cyber:vest-panel');
+        }
+        // Lower waist cummerbund band
+        torsoBand(1, S.cyberJacket ? 1.03 : 1.01, S.torsoLen*.04, S.torsoLen*.055, cLayer, 'cyber:vest');
+    }
+
+    if (S.cyberHarness) {
+        // Full 3D wrap-around harness: chest X + over-shoulder straps + back + sternum strap + center buckle
+        const sw=Math.max(.005, Number(S.cyberStrapWidth)||.014), asym=clamp(Number(S.cyberAsymmetry)||0,0,.28);
+        const hw=clamp(Number(S.cyberHardwareScale)||0,0,2);
+        const lSh = onShell(3, -S.shoulderW*.48, .016), rSh = onShell(3, S.shoulderW*.48, .016);
+        const lWa = onShell(1, -S.waistW*.54, .018), rWa = onShell(1, S.waistW*.54, .018);
+        const lBk = add(Sp[3], [-S.shoulderW*.44, -.02, -S.chestW*D*shellScale(3)*.85]);
+        const rBk = add(Sp[3], [S.shoulderW*.44, -.02, -S.chestW*D*shellScale(3)*.85]);
+        cyberRibbon(lSh, add(rWa, [asym*.5, 0, .004]), sw, cAccent, 'cyber:harness');
+        cyberRibbon(rSh, add(lWa, [-asym*.5, 0, .004]), sw, cLayer, 'cyber:harness');
+        cyberRibbon(lSh, lBk, sw*.95, cLayer, 'cyber:harness');
+        cyberRibbon(rSh, rBk, sw*.95, cLayer, 'cyber:harness');
+        // Horizontal sternum strap across chest
+        cyberRibbon(onShell(2, -S.chestW*.55, .016), onShell(2, S.chestW*.55, .016), sw*.85, cLayer, 'cyber:harness');
+        const mid = onShell(2, 0, .022);
+        if (hw > 0) box3D(mid, X, Y, Z, sw*1.2*hw, sw*.95*hw, .006*hw, cHardware, 'cyber:buckle', .85);
+    }
+
+    if (S.cyberPanelScale>0 && S.cyberJacket) {
+        const ps=clamp(Number(S.cyberPanelScale)||0,0,2.5), w=Math.max(.003,S.cyberStrapWidth*.24*ps);
+        const asym=clamp(Number(S.cyberAsymmetry)||0,0,.28);
+        cyberRibbon(onShell(3,-S.shoulderW*.54,.011), onShell(1,-S.waistW*.54,.011), w, cLayer, 'cyber:panel');
+        cyberRibbon(onShell(2,S.chestW*.20+asym*.5,.012), onShell(1,S.waistW*.32,.012), w*.75, cAccent, 'cyber:panel');
+    }
+
     {
         const sw = Math.max(.004, Number(S.cyberStrapWidth) || .014), hwX = clamp(Number(S.cyberHardwareScale) || 0, 0, 2);
         const cCargo = hexRGB(S.colCyberCargo || S.colCyberLayer);
-        const bar = (p, hl, r, col, part) => limb(add(p, [-hl, 0, 0]), add(p, [hl, 0, 0]), r, r, col, part, .6, 3);
         if (S.cyberBelt) {
-            const hh = Math.max(.01, S.torsoLen * .038), dd = dirAt(1);
-            const rr = torsoBand(1, 1.045, 0, hh, cLayer, 'cyber:belt');
-            torsoBand(1, 1.06, hh * .9, hh * .13, cAccent, 'cyber:belt');
-            const f = add(rr.c, mul(rr.b, rr.rb + .014));
-            if (hwX > 0) { const r = Math.max(.0008, sw * .22 * hwX); bar(add(f, mul(dd, hh * .45)), sw * 1.2, r, cHardware, 'cyber:belt'); bar(add(f, mul(dd, -hh * .45)), sw * 1.2, r, cHardware, 'cyber:belt'); }
-            const tp = add(f, [sw * 1.8, 0, 0]);
+            const hh = Math.max(.014, S.torsoLen * .042), dd = dirAt(1);
+            const rr = torsoBand(1, 1.04, 0, hh, cLayer, 'cyber:belt');
+            torsoBand(1, 1.055, hh * .78, hh * .14, cAccent, 'cyber:belt');
+            const f = add(rr.c, mul(rr.b, rr.rb + .012));
+            if (hwX > 0) box3D(f, X, dd, rr.b, sw*1.6*hwX, hh*.85, .008*hwX, cHardware, 'cyber:belt', .88);
+            const tp = add(f, [sw * 2.1, 0, 0]);
             cyberRibbon(tp, add(tp, mul(dd, -S.torsoLen * .16)), sw * .9, cAccent, 'cyber:belt');
         }
         if (S.cyberRig) {
             const rs = clamp(Number(S.cyberRigScale) || 1, .5, 2.2), dd = dirAt(2), rr = shellRingAt(2);
-            const pw = Math.max(.012, S.chestW * .19 * rs), ph = Math.max(.02, S.torsoLen * .15 * rs), pd = Math.max(.008, S.chestW * .10 * rs);
-            const lim = rr.ra * .76, drop = -S.torsoLen * .07, fr = Math.max(.0008, sw * .3);
-            torsoBand(2, 1.035, drop + ph * .52, Math.max(.005, S.torsoLen * .016), cLayer, 'cyber:rig');
+            const pw = Math.max(.014, S.chestW * .18 * rs), ph = Math.max(.024, S.torsoLen * .15 * rs), pd = Math.max(.010, S.chestW * .095 * rs);
+            const lim = rr.ra * .74, drop = -S.torsoLen * .06;
+            torsoBand(2, 1.03, drop + ph * .48, Math.max(.006, S.torsoLen * .018), cLayer, 'cyber:rig');
             for (const sx of [-1, 0, 1]) {
-                const x = clamp(sx * pw * 2.2, -lim, lim), c = add(onShell(2, x, pd * .45), mul(dd, drop));
-                loft([
-                    { c: add(c, mul(dd, -ph * .5)), a: X, b: rr.b, ra: pw * .82, rb: pd * .8 },
-                    { c, a: X, b: rr.b, ra: pw, rb: pd },
-                    { c: add(c, mul(dd, ph * .5)), a: X, b: rr.b, ra: pw * .9, rb: pd * .85 }
-                ], Math.max(6, S.sides), cCargo, 'cyber:rig');
-                const fc = add(add(c, mul(dd, ph * .32)), mul(rr.b, pd * .95));
-                limb(add(fc, mul(X, -pw * .9)), add(fc, mul(X, pw * .9)), fr, fr, cAccent, 'cyber:rig', .6, 3);
+                const x = clamp(sx * pw * 2.15, -lim, lim), c = add(onShell(2, x, pd * .55), mul(dd, drop));
+                box3D(c, X, dd, rr.b, pw, ph*.5, pd, cCargo, 'cyber:rig', .88);
+                box3D(add(c, mul(dd, ph*.30)), X, dd, rr.b, pw*1.04, ph*.18, pd*1.12, cLayer, 'cyber:rig', .92);
+                const fc = add(add(c, mul(dd, ph*.18)), mul(rr.b, pd*1.16));
+                limb(add(fc, mul(X, -pw*.5)), add(fc, mul(X, pw*.5)), Math.max(.002, sw*.35), Math.max(.002, sw*.35), cAccent, 'cyber:rig', .6, 2);
             }
         }
         if (S.cyberBag) {
             const bs = clamp(Number(S.cyberBagScale) || 1, .5, 2.2), d0 = dirAt(0), f0 = nrm(cross(X, d0));
-            const bw = Math.max(.02, S.hipW * .55 * bs), bh = Math.max(.022, S.torsoLen * .17 * bs), bt = Math.max(.012, S.hipW * .32 * bs);
-            const bc = add(add(add(Sp[0], mul(X, S.hipW * shellScale(0) + bt * .55)), mul(d0, -bh * .15)), mul(f0, -bw * .75));
-            loft([
-                { c: add(bc, mul(d0, -bh * .5)), a: f0, b: X, ra: bw * .8, rb: bt * .8 },
-                { c: bc, a: f0, b: X, ra: bw, rb: bt },
-                { c: add(bc, mul(d0, bh * .5)), a: f0, b: X, ra: bw * .82, rb: bt * .8 }
-            ], Math.max(6, S.sides), cCargo, 'cyber:bag');
-            const sc2 = add(add(bc, mul(d0, bh * .2)), mul(X, bt * .9)), sr = Math.max(.002, sw * .55);
-            limb(add(sc2, mul(f0, -bw * 1.02)), add(sc2, mul(f0, bw * 1.02)), sr, sr, cAccent, 'cyber:bag', .6, 3);
+            const bw = Math.max(.022, S.hipW * .50 * bs), bh = Math.max(.026, S.torsoLen * .17 * bs), bt = Math.max(.014, S.hipW * .28 * bs);
+            const bc = add(add(add(Sp[0], mul(X, S.hipW * shellScale(0) + bt * .65)), mul(d0, -bh * .15)), mul(f0, -bw * .55));
+            box3D(bc, f0, d0, X, bw, bh*.5, bt, cCargo, 'cyber:bag', .88);
+            box3D(add(bc, mul(d0, bh*.32)), f0, d0, X, bw*1.05, bh*.18, bt*1.12, cLayer, 'cyber:bag', .92);
+            const sc2 = add(add(bc, mul(d0, bh * .16)), mul(X, bt * 1.15));
+            limb(add(sc2, mul(f0, -bw*.45)), add(sc2, mul(f0, bw*.45)), Math.max(.002, sw*.45), Math.max(.002, sw*.45), cAccent, 'cyber:bag', .6, 2);
         }
         if (S.cyberApron) {
+            // Multi-panel articulated front utility apron + waistband
             const L = clamp(Number(S.cyberApronLength) || .28, .05, .7), asy = clamp(Number(S.cyberAsymmetry) || 0, 0, .28), d0 = dirAt(0), f0 = nrm(cross(X, d0));
-            const P0 = onShell(1, 0, .016), P1 = onShell(0, 0, .018);
-            const wTop = S.waistW * shellScale(1) * .5, wHip = S.hipW * shellScale(0) * .86;
-            const P2 = add(add(P1, mul(d0, -L * .5)), mul(f0, .012)), P3 = add(add(P1, mul(d0, -L)), mul(f0, .028));
-            const mkR = (c, w, xs) => ({ c: add(c, [xs, 0, 0]), a: X, b: f0, ra: w, rb: .0045 });
-            loft([mkR(P0, wTop, 0), mkR(P1, wHip, 0), mkR(P2, wHip * 1.06, asy * .5), mkR(P3, wHip * 1.16, asy)], Math.max(8, S.sides), cLayer, 'cyber:apron');
-            const e0 = add(add(P1, mul(f0, .007)), [wHip * .55, 0, 0]), e1 = add(add(P3, mul(f0, .007)), [wHip * .62 + asy, 0, 0]);
-            cyberRibbon(e0, e1, Math.max(.002, sw * .5), cAccent, 'cyber:apron');
+            const P0 = onShell(1, 0, .014), P1 = onShell(0, 0, .016);
+            const wTop = S.waistW * shellScale(1) * .48, wHip = S.hipW * shellScale(0) * .84;
+            const P2 = add(add(P1, mul(d0, -L * .5)), mul(f0, .014)), P3 = add(add(P1, mul(d0, -L)), mul(f0, .030));
+            const mkR = (c, w, xs) => ({ c: add(c, [xs, 0, 0]), a: X, b: f0, ra: w, rb: .006 });
+            loft([mkR(P0, wTop, 0), mkR(P1, wHip, 0), mkR(P2, wHip * 1.05, asy * .4), mkR(P3, wHip * 1.12, asy)], Math.max(8, S.sides), cLayer, 'cyber:apron');
+            // Side accent trim & central utility pocket on the apron
+            for (const sgn of [-1, 1]) {
+                const e0 = add(add(P1, mul(f0, .009)), [sgn*wHip * .72, 0, 0]), e1 = add(add(P3, mul(f0, .009)), [sgn*wHip * .86 + asy, 0, 0]);
+                cyberRibbon(e0, e1, Math.max(.003, sw * .55), cAccent, 'cyber:apron');
+            }
+            box3D(add(P2, mul(f0, .012)), X, d0, f0, wHip*.28, L*.18, .008, cCargo, 'cyber:apron', .86);
         }
     }
 
@@ -962,22 +974,30 @@ function buildBody() {
             if (i < segs) { p = add(p, mul(d, step)); d = nrm(rotX(d, curl)); pts.push(p); }
         }
         loft(rings, Math.max(4, Math.min(8, S.sides)), cBody, 'tail');
-        for (let i = 0; i + 1 < pts.length; i++) BONES.push([pts[i], pts[i+1]]);
+        for (let i = 0; i + 1 < pts.length; i++) { BONES.push([pts[i], pts[i+1]]); BONE_G.push('tail'); }
         RIG.tail = pts;
     }
 
-    // ── GEAR ──
-    const shellRing = (th, sc, lift = 0, back = 0) => ({   // a ring of the head shape at polar angle th from the top
+    // ── REWORKED GEAR (Collar, Gaiter, Hood, Hoodie, Hats, Masks) ──
+    const shellRing = (th, sc, lift = 0, back = 0) => ({
         c: add(add(H, mul(hu, S.headH * Math.cos(th) * sc + lift)), mul(hf, -back)),
         a: hs, b: hf, ra: S.headW * Math.sin(th) * sc, rb: S.headD * Math.sin(th) * sc });
     const gs = Math.max(4, Math.min(12, S.sides + 2));
+
     if ((S.cyberJacket || S.cyberVest || S.cyberHood) && S.cyberCollarHeight > 0) {
+        // Flared funnel collar with paneled top rim
         const h=clamp(Number(S.cyberCollarHeight)||0,0,.20), axisB=nrm(cross(X,neckDir));
-        if(h>.001) loft([
-            {c:add(Sp[3],mul(neckDir,S.neckW*.05)),a:X,b:axisB,ra:S.neckW*1.58,rb:S.neckW*1.52},
-            {c:add(Sp[3],mul(neckDir,h*.52)),a:X,b:axisB,ra:S.neckW*1.62,rb:S.neckW*1.55},
-            {c:add(Sp[3],mul(neckDir,h)),a:X,b:axisB,ra:S.neckW*1.48,rb:S.neckW*1.42}
-        ],gs,cHood,'cyber:collar');
+        if(h>.001) {
+            loft([
+                {c:add(Sp[3],mul(neckDir,-.005)),a:X,b:axisB,ra:S.neckW*1.65,rb:S.neckW*1.58},
+                {c:add(Sp[3],mul(neckDir,h*.55)),a:X,b:axisB,ra:S.neckW*1.74,rb:S.neckW*1.66},
+                {c:add(Sp[3],mul(neckDir,h)),a:X,b:axisB,ra:S.neckW*1.82,rb:S.neckW*1.74}
+            ],gs,cHood,'cyber:collar');
+            loft([
+                {c:add(Sp[3],mul(neckDir,h*.86)),a:X,b:axisB,ra:S.neckW*1.84,rb:S.neckW*1.76},
+                {c:add(Sp[3],mul(neckDir,h*1.03)),a:X,b:axisB,ra:S.neckW*1.86,rb:S.neckW*1.78}
+            ],gs,cLayer,'cyber:collar',false,false);
+        }
     }
     if (S.cyberGaiter) {
         const rise = clamp(Number(S.cyberGaiterRise) || 0, 0, 1), thTop = Math.PI * (.74 - .18 * rise), axisG = nrm(cross(X, neckDir));
@@ -992,21 +1012,31 @@ function buildBody() {
         loft([fixR(shellRing(thTop + Math.PI * .012, 1.125, 0, S.headD * .02)), fixR(shellRing(thTop - Math.PI * .02, 1.125, 0, S.headD * .02))], gs, hexRGB(S.colCyberAccent), 'cyber:gaiter', false, false);
     }
     if (S.cyberHood) {
+        // Structured 3-panel hood that connects down to the collar base
         const hv=clamp(Number(S.cyberHoodVolume)||1.28,1,2), hoodR=[];
-        for(const th of [.10,.25,.42,.59,.75,.88]) hoodR.push(shellRing(th*Math.PI,hv,S.headH*.045,S.headD*.12));
-        hoodR.push({c:add(N1,mul(hf,-S.headD*.22)),a:hs,b:hf,ra:S.neckW*2.9,rb:S.neckW*2.45});
-        TRI_KEEP=(n,g)=>dot(n,hf)<.34 || dot(sub(g,H),hu)>S.headH*.42;
+        for(const th of [.08,.24,.42,.60,.78,.92]) hoodR.push(shellRing(th*Math.PI,hv,S.headH*.05,S.headD*.10));
+        hoodR.push({c:add(Sp[3],mul(hf,-S.headD*.18)),a:X,b:nrm(cross(X,neckDir)),ra:S.neckW*2.4,rb:S.neckW*2.2});
+        TRI_KEEP=(n,g)=>dot(n,hf)<.32 || dot(sub(g,H),hu)>S.headH*.45;
         loft(hoodR,gs,cHood,'cyber:hood',true,false);
         TRI_KEEP=null;
     }
+
     if (S.hoodie !== 'none') {
-        const pad = S.hoodPad, cH = hexRGB(S.colHood);
-        const hem = { c: add(Sp[0], [0, -S.hemDrop, 0]), a: X, b: nrm(cross(X, dirAt(0))), ra: S.hipW + pad * 1.6, rb: S.hipW * D + pad * 1.6 };
-        const r0 = ring(0, S.hipW + pad, S.hipW * D + pad), r1 = ring(1, S.waistW + pad * 1.3, S.waistW * D + S.belly + pad * 1.3, S.belly * .6);
-        const r2 = ring(2, S.chestW + pad, S.chestW * D + S.belly * .4 + pad, S.belly * .25), r3 = ring(3, S.shoulderW * .82 + pad, S.chestW * D * .7 + pad);
+        const pad = S.hoodPad, cH = hexRGB(S.colHood), cHTrim = cH.map(v => v * .76);
+        const hd0 = dirAt(0);
+        const hem = { c: add(Sp[0], mul(hd0, -S.hemDrop)), a: X, b: nrm(cross(X, hd0)), ra: S.hipW + pad * 1.35, rb: S.hipW * D + pad * 1.35 };
+        const r0 = ring(0, S.hipW + pad, S.hipW * D + pad), r1 = ring(1, S.waistW + pad * 1.25, S.waistW * D + S.belly + pad * 1.25, S.belly * .6);
+        const r2 = ring(2, S.chestW + pad, S.chestW * D + S.belly * .4 + pad, S.belly * .25), r3 = ring(3, S.shoulderW * .84 + pad, S.chestW * D * .72 + pad);
         loft([hem, r0, r1, r2, r3], S.sides < 5 ? 4 : Math.max(6, S.sides), cH, 'hood', false, true);
+        // Ribbed waist hem + kangaroo front pocket + drawstrings
+        loft([{ ...hem, c: add(hem.c, mul(hd0, -.022)), ra: hem.ra*1.03, rb: hem.rb*1.03 }, { ...hem, ra: hem.ra*1.03, rb: hem.rb*1.03 }], S.sides < 5 ? 4 : Math.max(6, S.sides), cHTrim, 'hood', false, false);
+        const pCenter = add(Sp[1], mul(r1.b, r1.rb + .012));
+        box3D(add(pCenter, [0, -S.torsoLen*.06, 0]), X, dirAt(1), r1.b, S.waistW*.58, S.torsoLen*.09, .012, cHTrim, 'hood', .76);
+        for (const sgn of [-1, 1]) {
+            const d0 = add(add(Sp[3], mul(X, sgn*S.neckW*.42)), mul(r3.b, r3.rb+.014));
+            limb(d0, add(d0, [0, -S.torsoLen*.22, .005]), .0035, .0035, [0.92,0.90,0.85], 'hood', .8, 2);
+        }
         if (S.hoodie === 'up') {
-            // hood: back and sides of an oversized head shell, open to the front
             TRI_KEEP = (n, g) => dot(n, hf) < .3 || dot(sub(g, H), hu) > S.headH * .55;
             const hr = [];
             for (const th of [.12, .3, .5, .66, .8]) hr.push(shellRing(th * Math.PI, 1.22, S.headH * .04, S.headD * .1));
@@ -1014,46 +1044,67 @@ function buildBody() {
             loft(hr, gs, cH, 'hood', true, false);
             TRI_KEEP = null;
         } else {
-            // hood down: a fat collar folded behind the neck
-            const c0 = add(Sp[3], mul(r3.b, -S.neckW * .5)), up = neckDir;
-            loft([{ c: c0, a: X, b: r3.b, ra: S.neckW * 2.3, rb: S.neckW * 2 },
-                  { c: add(c0, mul(up, S.neckW * .9)), a: X, b: r3.b, ra: S.neckW * 2.1, rb: S.neckW * 1.8 }], gs, cH, 'hood');
+            const c0 = add(Sp[3], mul(r3.b, -S.neckW * .55)), up = neckDir;
+            loft([{ c: c0, a: X, b: r3.b, ra: S.neckW * 2.2, rb: S.neckW * 1.9 },
+                  { c: add(c0, mul(up, S.neckW * .95)), a: X, b: r3.b, ra: S.neckW * 2.0, rb: S.neckW * 1.7 }], gs, cH, 'hood');
         }
     }
+
     if (S.hat !== 'none') {
-        const cHt = hexRGB(S.colHat), sz = S.hatSize, tilt = rad(S.hatTilt);
-        const tl = v => rotAxis(v, hs, tilt), tp = p => add(H, tl(sub(p, H)));      // tilt about the head centre
+        const cHt = hexRGB(S.colHat), cHtTrim = cHt.map(v => v * .72), sz = S.hatSize, tilt = rad(S.hatTilt);
+        const tl = v => rotAxis(v, hs, tilt), tp = p => add(H, tl(sub(p, H)));
         const R = r => ({ c: tp(r.c), a: tl(r.a), b: tl(r.b), ra: r.ra, rb: r.rb });
         if (S.hat === 'beanie') {
-            const rs = [.08, .2, .3, .38].map((t, i) => { const r = shellRing(t * Math.PI, 1.08 * sz); r.c = add(r.c, mul(hu, S.hatHeight * (1 - i / 3))); return R(r); });
+            const rs = [.06, .18, .30, .40].map((t, i) => { const r = shellRing(t * Math.PI, 1.07 * sz); r.c = add(r.c, mul(hu, S.hatHeight * (1 - i / 3))); return R(r); });
             loft(rs, gs, cHt, 'hat', true, false);
-            loft([R(shellRing(.35 * Math.PI, 1.13 * sz)), R(shellRing(.45 * Math.PI, 1.13 * sz))], gs, cHt, 'hat', false, false);
+            // Folded ribbed cuff
+            const cTop = shellRing(.34 * Math.PI, 1.14 * sz), cBot = shellRing(.45 * Math.PI, 1.14 * sz);
+            cTop.c = add(cTop.c, mul(hu, S.hatHeight * .18)); cBot.c = add(cBot.c, mul(hu, S.hatHeight * .02));
+            loft([R(cTop), R(cBot)], gs, cHtTrim, 'hat', false, false);
         } else if (S.hat === 'cap') {
-            loft([.08, .2, .3, .4].map(t => R(shellRing(t * Math.PI, 1.07 * sz))), gs, cHt, 'hat', true, false);
-            const b0 = add(add(H, mul(hu, S.headH * .3)), mul(hf, S.headD * .7 * sz));
-            const b1 = add(add(b0, mul(hf, S.headD * .85 * sz + S.hatHeight * .5)), mul(hu, -S.headH * .08));
-            loft([R({ c: b0, a: hs, b: hu, ra: S.headW * .85 * sz, rb: .006 }), R({ c: b1, a: hs, b: hu, ra: S.headW * .7 * sz, rb: .005 })], 4, cHt, 'hat');
+            const dome = [.06, .18, .30, .41].map(t => { const r = shellRing(t * Math.PI, 1.07 * sz); r.c = add(r.c, mul(hu, S.hatHeight * .35)); return R(r); });
+            loft(dome, gs, cHt, 'hat', true, false);
+            // Crown button + structured curved visor
+            const btn = R({ c: add(H, mul(hu, S.headH * 1.08 * sz + S.hatHeight * .35)), a: hs, b: hf, ra: .009 * sz, rb: .009 * sz });
+            loft([btn, { ...btn, c: add(btn.c, mul(tl(hu), .006)) }], 6, cHtTrim, 'hat');
+            const b0 = add(add(H, mul(hu, S.headH * .28 + S.hatHeight * .35)), mul(hf, S.headD * .72 * sz));
+            const b1 = add(add(b0, mul(hf, S.headD * .52 * sz)), mul(hu, -S.headH * .04));
+            const b2 = add(add(b0, mul(hf, S.headD * .98 * sz)), mul(hu, -S.headH * .10));
+            loft([R({ c: b0, a: hs, b: hu, ra: S.headW * .92 * sz, rb: .005 }),
+                  R({ c: b1, a: hs, b: hu, ra: S.headW * .86 * sz, rb: .0045 }),
+                  R({ c: b2, a: hs, b: hu, ra: S.headW * .66 * sz, rb: .0035 })], 6, cHtTrim, 'hat');
         } else if (S.hat === 'tophat') {
-            const base = add(H, mul(hu, S.headH * .62));
+            const base = add(H, mul(hu, S.headH * .64));
             const bw = S.headW * 1.05 * sz, bd = S.headD * 1.05 * sz;
-            loft([R({ c: base, a: hs, b: hf, ra: bw * 1.55, rb: bd * 1.55 }), R({ c: add(base, mul(hu, .008)), a: hs, b: hf, ra: bw * 1.55, rb: bd * 1.55 })], gs, cHt, 'hat');
-            const top = add(base, mul(hu, .1 + S.hatHeight * 1.5));
-            loft([R({ c: base, a: hs, b: hf, ra: bw * .92, rb: bd * .92 }), R({ c: add(base, mul(hu, .025)), a: hs, b: hf, ra: bw * .92, rb: bd * .92 }),
-                  R({ c: top, a: hs, b: hf, ra: bw, rb: bd })], gs, cHt, 'hat');
+            loft([R({ c: base, a: hs, b: hf, ra: bw * 1.55, rb: bd * 1.55 }), R({ c: add(base, mul(hu, .009)), a: hs, b: hf, ra: bw * 1.55, rb: bd * 1.55 })], gs, cHt, 'hat');
+            const top = add(base, mul(hu, .12 + S.hatHeight * 1.5));
+            loft([R({ c: base, a: hs, b: hf, ra: bw * .92, rb: bd * .92 }), R({ c: add(base, mul(hu, .03)), a: hs, b: hf, ra: bw * .92, rb: bd * .92 }),
+                  R({ c: top, a: hs, b: hf, ra: bw * 1.02, rb: bd * 1.02 })], gs, cHt, 'hat');
+            // Hatband ribbon
+            loft([R({ c: add(base, mul(hu, .010)), a: hs, b: hf, ra: bw * .94, rb: bd * .94 }),
+                  R({ c: add(base, mul(hu, .034)), a: hs, b: hf, ra: bw * .94, rb: bd * .94 })], gs, cHtTrim, 'hat', false, false);
         }
     }
+
     if (S.mask !== 'none') {
-        const cM = hexRGB(S.colMask), f = S.maskFit;
-        const thAt = y => Math.acos(Math.max(-.98, Math.min(.98, y / S.headH)));   // polar angle at a head height
+        const cM = hexRGB(S.colMask), cMTrim = cM.map(v => v * .72), f = S.maskFit;
+        const thAt = y => Math.acos(Math.max(-.98, Math.min(.98, y / S.headH)));
         if (S.mask === 'band') {
             const e1 = thAt(S.eyeY + S.eyeSize * 2.2), e2 = thAt(S.eyeY - S.eyeSize * 2.2);
-            loft([shellRing(e1, f), shellRing((e1 + e2) / 2, f + .01), shellRing(e2, f)], gs, cM, 'mask', false, false);
+            loft([shellRing(e1, f), shellRing((e1 + e2) / 2, f + .012), shellRing(e2, f)], gs, cM, 'mask', false, false);
         } else if (S.mask === 'lower') {
             TRI_KEEP = n => dot(n, hf) > .15;
             const t0 = thAt(S.eyeY - S.eyeSize * 1.6), rr = [];
             for (let i = 0; i < 4; i++) rr.push(shellRing(t0 + (Math.PI * .93 - t0) * i / 3, f));
             loft(rr, gs, cM, 'mask', false, false);
             TRI_KEEP = null;
+            // Side respirator pods + ear straps
+            for (const sgn of [-1, 1]) {
+                const pod = add(add(H, mul(hu, S.mouthY)), add(mul(hs, sgn*S.headW*.52*f), mul(hf, S.headD*.72*f)));
+                limb(pod, add(pod, mul(hf, .016)), .014, .011, cMTrim, 'mask', 1, 2);
+                const ear = add(add(H, mul(hu, S.earY)), mul(hs, sgn*S.headW*.85));
+                limb(pod, ear, .002, .002, cMTrim, 'mask', .6, 2);
+            }
             if (S.snoutLen > .001) {
                 const sy = S.snoutY, s0 = add(add(H, mul(hu, sy)), mul(hf, frontAt(sy) * .55)), s1 = add(s0, mul(hf, S.snoutLen + frontAt(sy) * .45 + .006));
                 loft([{ c: s0, a: hs, b: hu, ra: S.snoutW * (f + .08), rb: S.snoutH * (f + .1) }, { c: s1, a: hs, b: hu, ra: S.snoutW * .82 * f, rb: S.snoutH * .84 * f }], Math.max(4, S.sides), cM, 'mask', false, true);
@@ -1063,11 +1114,13 @@ function buildBody() {
             const rr = []; for (const t of [.18, .35, .5, .65, .82]) rr.push(shellRing(t * Math.PI, f));
             loft(rr, gs, cM, 'mask', false, false);
             TRI_KEEP = null;
+            // Visor slit accent across eye line
+            const vC = add(add(H, mul(hu, S.eyeY)), mul(hf, frontAt(S.eyeY) * f * 1.02));
+            limb(add(vC, mul(hs, -S.headW*.58*f)), add(vC, mul(hs, S.headW*.58*f)), .0045, .0045, cMTrim, 'mask', .5, 2);
         }
     }
 
-    // ── ACCESSORY WORKBENCH: individually transformed geometry ──
-    // Every placed piece is baked into the same mesh buffers used by OBJ and mesh JSON.
+    // ── ACCESSORY WORKBENCH ──
     function buildOneAccessory(item) {
         if (!item || item.visible === false) return;
         const A = ACC_ANCHORS[item.anchor] || ACC_ANCHORS.head;
@@ -1216,7 +1269,6 @@ function buildBody() {
     }
     if (Array.isArray(S.accessories)) for (const acc of S.accessories) buildOneAccessory(acc);
 
-    // front patch (belly / chest) toward the skin colour
     if (S.bellyTint > 0) {
         for (let t = 0; t < PART.length; t++) {
             if (PART[t] !== 'torso' && PART[t] !== 'neck') continue;
@@ -1225,13 +1277,12 @@ function buildBody() {
             const w = S.bellyTint * Math.max(0, Math.min(1, (n[2] - .35) / .4));
             if (w <= 0) continue;
             for (let v = 0; v < 3; v++) for (let ch = 0; ch < 3; ch++) {
-                const i = o + v * 3 + ch, base = cBody[ch] > 0.02 ? COL[i] / cBody[ch] : 1;   // keep the facet variation
+                const i = o + v * 3 + ch, base = cBody[ch] > 0.02 ? COL[i] / cBody[ch] : 1;
                 COL[i] = COL[i] + (cSkin[ch] * base - COL[i]) * w;
             }
         }
     }
 
-    // stand it on the ground
     let minY = Infinity;
     for (let i = 1; i < POS.length; i += 3) if (POS[i] < minY) minY = POS[i];
     for (let i = 1; i < POS.length; i += 3) POS[i] -= minY;
@@ -1249,16 +1300,52 @@ function buildBody() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// COLOUR FROM AN IMAGE
-// The working photo is capped at 768 px. The subject is found by cutting away
-// pixels close to the border colour, and the body's front view is fitted
-// onto the subject's box. Each triangle takes the average subject colour
-// around its spot; if it lands on background it reaches further out, and
-// if nothing is near it keeps its part colour.
+// INDEXEDDB BLOB STORAGE (avoids iOS 5 MB localStorage cap)
 // ═══════════════════════════════════════════════════════════════
-let IMG = null;      // active image used by the colour-transfer engine
-let IMG_SOURCE = null; // uncropped source retained for the crop selector
-let REF_SELECT = null, REF_VIEW = null, REF_DRAG = null;
+const IDB_NAME = 'body_forge_db', IDB_STORE = 'kv';
+function idbOpen() {
+    return new Promise((res, rej) => {
+        if (typeof indexedDB === 'undefined') return rej(new Error('no idb'));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE); };
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+    });
+}
+async function blobSet(key, val) {
+    try {
+        const db = await idbOpen();
+        await new Promise((res, rej) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(val, key);
+            tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+        });
+    } catch (_) { try { localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val)); } catch (_2) {} }
+}
+async function blobGet(key) {
+    try {
+        const db = await idbOpen();
+        const v = await new Promise((res, rej) => {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const r = tx.objectStore(IDB_STORE).get(key);
+            r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+        });
+        if (v !== undefined && v !== null) return v;
+    } catch (_) {}
+    try { return localStorage.getItem(key); } catch (_) { return null; }
+}
+async function blobDel(key) {
+    try {
+        const db = await idbOpen();
+        await new Promise(res => { const tx = db.transaction(IDB_STORE, 'readwrite'); tx.objectStore(IDB_STORE).delete(key); tx.oncomplete = res; tx.onerror = res; });
+    } catch (_) {}
+    try { localStorage.removeItem(key); } catch (_) {}
+}
+
+// ═══════════════════════════════════════════════════════════════
+// COLOUR FROM AN IMAGE
+// ═══════════════════════════════════════════════════════════════
+let IMG = null, IMG_SOURCE = null, REF_SELECT = null, REF_VIEW = null, REF_DRAG = null;
 function imageMask() {
     if (!IMG) return;
     const { w, h, d } = IMG, border = [];
@@ -1307,7 +1394,6 @@ function projectImage() {
         for (let v = 0; v < 3; v++) for (let ch = 0; ch < 3; ch++) { const i = o + v * 3 + ch; COL[i] += (c[ch] * k - COL[i]) * bl; }
     }
 }
-// ── SNAP: find head / torso / arms / legs in the photo, colour each part from its own region ──
 const GEAR_PARTS = new Set(['hat', 'hood', 'mask']);
 const isGearPart = part => GEAR_PARTS.has(part) || String(part).startsWith('acc:') || String(part).startsWith('cyber:');
 const RGN = { head: 1, torso: 2, armP: 3, armN: 4, legP: 5, legN: 6 };
@@ -1316,7 +1402,7 @@ function detectRegions() {
     let sx = 0, c = 0;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (m[y * w + x]) { sx += x; c++; }
     const cx = Math.round(sx / Math.max(1, c));
-    const run = y => {                          // the run of subject pixels nearest the centre column
+    const run = y => {
         let best = -1;
         for (let d = 0; d < w; d++) { if (cx - d >= 0 && m[y * w + cx - d]) { best = cx - d; break; } if (cx + d < w && m[y * w + cx + d]) { best = cx + d; break; } }
         if (best < 0) return null;
@@ -1324,17 +1410,14 @@ function detectRegions() {
         return [l, r];
     };
     const runs = []; for (let y = y0; y <= y1; y++) runs[y] = run(y);
-    // neck: the narrowest row in the upper part, below a wider head
     let neck = -1, nw = Infinity;
     for (let y = Math.round(y0 + Hh * .1); y <= y0 + Hh * .45; y++) { const r = runs[y]; if (r && r[1] - r[0] < nw) { nw = r[1] - r[0]; neck = y; } }
     let headW = 0; for (let y = y0; y < neck; y++) if (runs[y]) headW = Math.max(headW, runs[y][1] - runs[y][0]);
     if (neck < 0 || headW < nw * 1.15) neck = Math.round(y0 + Hh * .22);
-    // crotch: highest row of the gap between the legs, found walking up from the feet
     let crotch = -1;
     const gap = y => !m[y * w + cx] && !m[y * w + Math.max(0, cx - 1)] && !m[y * w + Math.min(w - 1, cx + 1)];
     for (let y = y1; y > y0 + Hh * .4; y--) { if (gap(y)) crotch = y; else if (crotch >= 0) break; }
     if (crotch < 0 || y1 - crotch < Hh * .08) crotch = Math.round(y0 + Hh * .62);
-    // torso sides: the narrower central rows between neck and crotch (arms pressed to the body widen the rest)
     const ws = []; for (let y = neck + 1; y < crotch; y++) if (runs[y]) ws.push([runs[y][1] - runs[y][0], runs[y][0], runs[y][1]]);
     ws.sort((a, b) => a[0] - b[0]);
     const q = ws.slice(0, Math.max(1, Math.ceil(ws.length * .35)));
@@ -1372,9 +1455,8 @@ function snapImage() {
         if (part === 'head' || part === 'snout' || part === 'ear' || part === 'eye') return 'head';
         if (part === 'arm' || part === 'hand') return gx >= 0 ? 'armP' : 'armN';
         if (part === 'leg' || part === 'foot') return gx >= 0 ? 'legP' : 'legN';
-        return 'torso';                                               // torso, neck, tail
+        return 'torso';
     };
-    // where each group sits on the body (front view)
     const gb = {};
     for (let t = 0; t < PART.length; t++) {
         const o = t * 9, gx = (POS[o] + POS[o+3] + POS[o+6]) / 3, gy = (POS[o+1] + POS[o+4] + POS[o+7]) / 3;
@@ -1390,23 +1472,18 @@ function snapImage() {
         const o = t * 9, gx = (POS[o] + POS[o+3] + POS[o+6]) / 3, gy = (POS[o+1] + POS[o+4] + POS[o+7]) / 3;
         let g = groupOf(part, gx), L = RGN[g];
         let labels = [L];
-        if (!ok(L)) { g = 'torso'; L = RGN.torso; labels = [RGN.torso, RGN.armP, RGN.armN]; }   // a region not found in the photo borrows the body's colour
+        if (!ok(L)) { g = 'torso'; L = RGN.torso; labels = [RGN.torso, RGN.armP, RGN.armN]; }
         if (!ok(L)) continue;
         const rb = bx[L], rw = rb[2] - rb[0], rh = rb[3] - rb[1];
         let px, py;
         if (part === 'tail') { px = (rb[0] + rb[2]) / 2; py = rb[1] + rh * .75; }
         else if ((g.startsWith('arm') || g.startsWith('leg')) && limbOf[g]) {
-            // along the limb: root → tip maps onto the region's long axis
             const Lm = limbOf[g], ax = Lm.tip[0] - Lm.root[0], ay = Lm.tip[1] - Lm.root[1], l2 = ax * ax + ay * ay || 1;
             const tt = Math.max(0, Math.min(1, ((gx - Lm.root[0]) * ax + (gy - Lm.root[1]) * ay) / l2));
             const side = ((gx - Lm.root[0]) * ay - (gy - Lm.root[1]) * ax) / Math.sqrt(l2);
             const half = Math.max(.01, (g.startsWith('arm') ? S.armW : S.thighW) * 1.6), ss = Math.max(-1, Math.min(1, side / half));
-            if (g.startsWith('leg') || rh >= rw) {           // hanging limb in the photo
-                py = rb[1] + tt * rh; px = (rb[0] + rb[2]) / 2 + ss * rw * .4;
-            } else {                                           // limb held out sideways in the photo
-                const fromInner = g.endsWith('P') ? rb[0] + tt * rw : rb[2] - tt * rw;
-                px = fromInner; py = (rb[1] + rb[3]) / 2 + ss * rh * .4;
-            }
+            if (g.startsWith('leg') || rh >= rw) { py = rb[1] + tt * rh; px = (rb[0] + rb[2]) / 2 + ss * rw * .4; }
+            else { const fromInner = g.endsWith('P') ? rb[0] + tt * rw : rb[2] - tt * rw; px = fromInner; py = (rb[1] + rb[3]) / 2 + ss * rh * .4; }
         } else {
             const b = gb[g === 'head' ? 'head' : 'torso'] || [gx, gy, gx + 1e-6, gy + 1e-6];
             const u = (gx - b[0]) / Math.max(1e-6, b[2] - b[0]), v = 1 - (gy - b[1]) / Math.max(1e-6, b[3] - b[1]);
@@ -1419,19 +1496,9 @@ function snapImage() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// DEPTH SKIN — the skeleton stays, the skin adapts.
-// A DEPTH_AI handoff (depth + the same picture's colours) becomes the
-// reference image. Every skin vertex finds its spot in the picture the same
-// way the colour transfer does (Fit body regions or Project front surface),
-// reads the depth DETAIL there (depth minus its own broad average, so only
-// shapes push, not the whole figure's distance) and slides along its normal:
-// out where the picture is nearer, in where it is farther. Back-facing
-// skin takes the mirrored push (PORYGON's trick). Vertices only slide, they
-// keep their part and bone, so the rig still animates the result.
+// DEPTH SKIN
 // ═══════════════════════════════════════════════════════════════
-let DEP = null;        // { w, h, d: Float32 0..1 (near = high), ver } — aligned with IMG_SOURCE
-let DEPC = null;       // cached detail map
-let CROP_R = null;     // where the active (cropped) IMG sits inside IMG_SOURCE; null = whole picture
+let BONE_G = [], DEP = null, DEPC = null, CROP_R = null;
 const HKEY = 'TERRA_AI_HANDOFF_V1', DKEY = 'body_forge_depth';
 function skinActive() { return !!(S.skinOn && DEP && IMG && IMG_SOURCE && DEP.w === IMG_SOURCE.w && DEP.h === IMG_SOURCE.h); }
 function integral(v, w, h) {
@@ -1439,7 +1506,7 @@ function integral(v, w, h) {
     for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += v[y * w + x]; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + row; } }
     return I;
 }
-function boxMasked(a, m, w, h, r) {                 // box blur that only averages subject pixels (no background bleeding in)
+function boxMasked(a, m, w, h, r) {
     if (r < 1) return Float32Array.from(a);
     const av = new Float32Array(w * h); for (let i = 0; i < w * h; i++) av[i] = a[i] * m[i];
     const IA = integral(av, w, h), IM = integral(m, w, h), W = w + 1, out = new Float32Array(w * h);
@@ -1462,7 +1529,6 @@ function depthDetail() {
     DEPC = { key, det, s95 };
     return DEPC;
 }
-// detail at a pixel of the ACTIVE image (null on background)
 function detailAt(C, px, py) {
     const ix = Math.round(px), iy = Math.round(py);
     if (ix < 0 || iy < 0 || ix >= IMG.w || iy >= IMG.h || !IMG.m[iy * IMG.w + ix]) return null;
@@ -1474,11 +1540,11 @@ function detailAt(C, px, py) {
 const SKIN_HEAD = new Set(['head', 'snout', 'ear', 'eye', 'hair', 'face', 'lips']);
 function skinGroupOf(part, gx) {
     if (SKIN_HEAD.has(part)) return 'head';
+    if (part === 'tail') return 'tail';
     if (part === 'arm' || part === 'hand') return gx >= 0 ? 'armP' : 'armN';
     if (part === 'leg' || part === 'foot') return gx >= 0 ? 'legP' : 'legN';
     return 'torso';
 }
-// the same front-view → picture mapping the colour transfer uses, for one point
 function skinCtx() {
     let minX = Infinity, maxX = -Infinity, maxY = 0;
     for (let i = 0; i < POS.length; i += 3) { if (POS[i] < minX) minX = POS[i]; if (POS[i] > maxX) maxX = POS[i]; if (POS[i + 1] > maxY) maxY = POS[i + 1]; }
@@ -1496,18 +1562,20 @@ function skinCtx() {
     }
     return ctx;
 }
-function skinLoc(ctx, part, gx, gy) {
+function skinLoc(ctx, part, gx, gy, grp) {
     if (!ctx.snap) {
         const [x0, y0, x1, y1] = IMG.box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, sc = S.imgScale;
         let px = x0 + (gx - ctx.minX) / ctx.spanX * (x1 - x0), py = y0 + (1 - gy / ctx.spanY) * (y1 - y0);
         return [cx + (px - cx) / sc + S.imgOffX * IMG.w, cy + (py - cy) / sc - S.imgOffY * IMG.h];
     }
     const { bx } = IMG.rg, ok = L => bx[L] && bx[L][4] > 12;
-    let g = skinGroupOf(part, gx), L = RGN[g];
+    let g = grp || skinGroupOf(part, gx);
+    const isTail = g === 'tail'; if (isTail) g = 'torso';
+    let L = RGN[g];
     if (!ok(L)) { g = 'torso'; L = RGN.torso; }
     if (!ok(L)) return null;
     const rb = bx[L], rw = rb[2] - rb[0], rh = rb[3] - rb[1], Lm = ctx.limbOf[g];
-    if (part === 'tail') return [(rb[0] + rb[2]) / 2, rb[1] + rh * .75];
+    if (isTail) return [(rb[0] + rb[2]) / 2, rb[1] + rh * .75];
     if ((g.startsWith('arm') || g.startsWith('leg')) && Lm) {
         const ax = Lm.tip[0] - Lm.root[0], ay = Lm.tip[1] - Lm.root[1], l2 = ax * ax + ay * ay || 1;
         const tt = clamp(((gx - Lm.root[0]) * ax + (gy - Lm.root[1]) * ay) / l2, 0, 1);
@@ -1520,8 +1588,7 @@ function skinLoc(ctx, part, gx, gy) {
     const u = (gx - b[0]) / Math.max(1e-6, b[2] - b[0]), v = 1 - (gy - b[1]) / Math.max(1e-6, b[3] - b[1]);
     return [rb[0] + u * rw, rb[1] + v * rh];
 }
-const skinSkip = part => part === 'eye' || isGearPart(part);
-// finer skin: every body triangle → 4 (gear and eyes untouched); shared edges split identically, so no cracks
+const skinSkip = part => part === 'eye';
 function subdivideSkin(levels) {
     for (let l = 0; l < levels; l++) {
         const P2 = [], C2 = [], PA = [], K2 = [], nT = PART.length;
@@ -1542,37 +1609,59 @@ function subdivideSkin(levels) {
 function depthSkin() {
     if (S.skinPush <= 0) return;
     const C = depthDetail(), ctx = skinCtx(), nT = PART.length, ids = new Map();
-    const N = [], P = [], PT = [], vid = new Int32Array(nT * 3).fill(-1);
+    const P = [], PT = [], vid = new Int32Array(nT * 3).fill(-1), edges = [];
     for (let t = 0; t < nT; t++) {
         const part = PART[t]; if (skinSkip(part)) continue;
-        const o = t * 9, a = [POS[o], POS[o+1], POS[o+2]], b = [POS[o+3], POS[o+4], POS[o+5]], c = [POS[o+6], POS[o+7], POS[o+8]];
-        const n = cross(sub(b, a), sub(c, a));                        // area-weighted
+        const o = t * 9, tv = [];
         for (let v = 0; v < 3; v++) {
             const x = POS[o + v * 3], y = POS[o + v * 3 + 1], z = POS[o + v * 3 + 2];
             const k = part + '|' + Math.round(x * 1e5) + '|' + Math.round(y * 1e5) + '|' + Math.round(z * 1e5);
             let id = ids.get(k);
-            if (id === undefined) { id = PT.length; ids.set(k, id); PT.push(part); P.push(x, y, z); N.push(0, 0, 0); }
-            N[id * 3] += n[0]; N[id * 3 + 1] += n[1]; N[id * 3 + 2] += n[2];
-            vid[t * 3 + v] = id;
+            if (id === undefined) { id = PT.length; ids.set(k, id); PT.push(part); P.push(x, y, z); }
+            vid[t * 3 + v] = id; tv.push(id);
+        }
+        edges.push(tv[0], tv[1], tv[1], tv[2], tv[2], tv[0]);
+    }
+    const nV = PT.length, disp = new Float32Array(nV), U = new Float32Array(nV * 3), lim = new Float32Array(nV);
+    const near = (x, y, z, grp) => {
+        let best = null, bd = Infinity, bg = null;
+        for (let pass = 0; pass < 2 && !best; pass++) for (let i = 0; i < BONES.length; i++) {
+            if (pass === 0 && grp && BONE_G[i] !== grp) continue;
+            const a = BONES[i][0], b = BONES[i][1], ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2] || 1e-12;
+            const t = clamp(((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / l2, 0, 1);
+            const q = [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t], d = (x - q[0]) ** 2 + (y - q[1]) ** 2 + (z - q[2]) ** 2;
+            if (d < bd) { bd = d; best = q; bg = BONE_G[i]; }
+        }
+        return best ? { q: best, g: bg } : null;
+    };
+    for (let id = 0; id < nV; id++) {
+        const part = PT[id], x = P[id * 3], y = P[id * 3 + 1], z = P[id * 3 + 2], gear = isGearPart(part);
+        const nb = near(x, y, z, gear ? null : skinGroupOf(part, x)); if (!nb) continue;
+        let dx = x - nb.q[0], dy = y - nb.q[1], dz = z - nb.q[2]; const r = Math.hypot(dx, dy, dz);
+        if (r < 1e-5) continue;
+        dx /= r; dy /= r; dz /= r; U[id * 3] = dx; U[id * 3 + 1] = dy; U[id * 3 + 2] = dz;
+        lim[id] = Math.min(S.skinMax, S.skinLimit * r);
+        const loc = skinLoc(ctx, part, x, y, gear ? nb.g : null); if (!loc) continue;
+        const dt = detailAt(C, loc[0], loc[1]); if (dt === null) continue;
+        const wgt = dz >= 0 ? .25 + .75 * dz : S.skinBack * (.25 + .75 * -dz);
+        disp[id] = S.skinPush * clamp(dt / C.s95, -2, 2) * wgt;
+    }
+    if (S.skinRelax > 0) {
+        const sum = new Float32Array(nV), cnt = new Float32Array(nV);
+        for (let pass = 0; pass < (S.skinRelax | 0); pass++) {
+            sum.fill(0); cnt.fill(0);
+            for (let e = 0; e < edges.length; e += 2) { const a = edges[e], b = edges[e + 1]; sum[a] += disp[b]; cnt[a]++; sum[b] += disp[a]; cnt[b]++; }
+            for (let i = 0; i < nV; i++) if (cnt[i]) disp[i] = disp[i] * .5 + .5 * sum[i] / cnt[i];
         }
     }
-    const disp = new Float32Array(PT.length), U = new Float32Array(PT.length * 3);
     let pushed = 0;
-    for (let id = 0; id < PT.length; id++) {
-        const nl = Math.hypot(N[id * 3], N[id * 3 + 1], N[id * 3 + 2]) || 1, nx = N[id * 3] / nl, ny = N[id * 3 + 1] / nl, nz = N[id * 3 + 2] / nl;
-        U[id * 3] = nx; U[id * 3 + 1] = ny; U[id * 3 + 2] = nz;
-        const loc = skinLoc(ctx, PT[id], P[id * 3], P[id * 3 + 1]); if (!loc) continue;
-        const dt = detailAt(C, loc[0], loc[1]); if (dt === null) continue;
-        const wgt = nz >= 0 ? .25 + .75 * nz : S.skinBack * (.25 + .75 * -nz);
-        disp[id] = clamp(S.skinPush * clamp(dt / C.s95, -2, 2) * wgt, -S.skinMax, S.skinMax);
-        if (disp[id]) pushed++;
-    }
+    for (let i = 0; i < nV; i++) { disp[i] = clamp(disp[i], -lim[i], lim[i]); if (Math.abs(disp[i]) > 1e-5) pushed++; }
     for (let t = 0; t < nT; t++) for (let v = 0; v < 3; v++) {
         const id = vid[t * 3 + v]; if (id < 0 || !disp[id]) continue;
         const o = t * 9 + v * 3, d = disp[id];
         POS[o] += U[id * 3] * d; POS[o + 1] += U[id * 3 + 1] * d; POS[o + 2] += U[id * 3 + 2] * d;
     }
-    SKIN_STAT = { verts: PT.length, pushed };
+    SKIN_STAT = { verts: nV, pushed };
 }
 let SKIN_STAT = null;
 function unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
@@ -1594,23 +1683,24 @@ function useHandoff(o) {
     g.putImageData(id, 0, 0);
     let url = ''; try { url = cv.toDataURL('image/png'); } catch (_) {}
     setImageFromCanvas(cv, url, true); CROP_R = null;
-    try {
-        if (url) { localStorage.setItem('body_forge_image_source', url); localStorage.setItem('body_forge_image', url); }
-        localStorage.removeItem('body_forge_crop_rect');
-        localStorage.setItem(DKEY, JSON.stringify({ w, h, depth16: o.depth16, name: o.name || '' }));
-    } catch (_) {}
+    if (url) { blobSet('body_forge_image_source', url); blobSet('body_forge_image', url); }
+    blobDel('body_forge_crop_rect');
+    blobSet(DKEY, JSON.stringify({ w, h, depth16: o.depth16, name: o.name || '' }));
     DEP = { w, h, d, ver: Date.now(), name: o.name || 'picture' }; DEPC = null;
     S.skinOn = true;
     if (S.imgMode === 'off') { S.imgMode = 'snap'; el('imgMode').value = 'snap'; }
     drawThumb(); drawReferencePicker(); syncReferenceUI(); rebuild(); saveSession(); skinUI();
     el('hudMsg').textContent = 'depth skin on · ' + w + '×' + h;
 }
-function clearDepth() { DEP = null; DEPC = null; SKIN_STAT = null; try { localStorage.removeItem(DKEY); } catch (_) {} if (typeof skinUI === 'function' && el('skinInfo')) skinUI(); }
-function restoreDepth() {
-    try { const o = JSON.parse(localStorage.getItem(DKEY) || 'null'); if (o && o.depth16) DEP = { w: o.w, h: o.h, d: decodeDepth(o.w, o.h, o.depth16), ver: Date.now(), name: o.name || 'picture' }; } catch (_) { DEP = null; }
+function clearDepth() { DEP = null; DEPC = null; SKIN_STAT = null; blobDel(DKEY); if (typeof skinUI === 'function' && el('skinInfo')) skinUI(); }
+async function restoreDepth() {
+    try {
+        const raw = await blobGet(DKEY);
+        const o = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+        if (o && o.depth16) { DEP = { w: o.w, h: o.h, d: decodeDepth(o.w, o.h, o.depth16), ver: Date.now(), name: o.name || 'picture' }; if (typeof skinUI === 'function') skinUI(); }
+    } catch (_) { DEP = null; }
 }
 
-// k-means palette from the subject's pixels → the colour slots
 function paletteFromImage() {
     if (!IMG) return false;
     const { w, h, d, m } = IMG, px = [];
@@ -1676,10 +1766,7 @@ function imageCanvas(image) {
     id.data.set(image.d); g.putImageData(id, 0, 0); image.canvas = cv;
     return cv;
 }
-function fullReferenceSelection() {
-    if (!IMG_SOURCE) return null;
-    return { x: 0, y: 0, w: IMG_SOURCE.w, h: IMG_SOURCE.h };
-}
+function fullReferenceSelection() { return IMG_SOURCE ? { x: 0, y: 0, w: IMG_SOURCE.w, h: IMG_SOURCE.h } : null; }
 function normaliseReferenceSelection(r) {
     if (!IMG_SOURCE) return null;
     const x0 = clamp(Math.min(r.x, r.x + r.w), 0, IMG_SOURCE.w - 1);
@@ -1728,11 +1815,9 @@ function useReferenceCrop() {
     let url = ''; try { url = cv.toDataURL('image/jpeg', .90); } catch (_) {}
     setImageFromCanvas(cv, url, false); CROP_R = r; DEPC = null;
     if (S.imgMode === 'off') { S.imgMode = 'snap'; el('imgMode').value = 'snap'; }
-    try {
-        if (url) localStorage.setItem('body_forge_image', url);
-        localStorage.setItem('body_forge_crop_rect', JSON.stringify(r));
-        if (IMG_SOURCE.url) localStorage.setItem('body_forge_image_source', IMG_SOURCE.url);
-    } catch (_) {}
+    if (url) blobSet('body_forge_image', url);
+    blobSet('body_forge_crop_rect', JSON.stringify(r));
+    if (IMG_SOURCE.url) blobSet('body_forge_image_source', IMG_SOURCE.url);
     drawThumb(); drawReferencePicker(); rebuild(); syncReferenceUI(); saveSession();
     el('refCropInfo').textContent = 'Active crop: ' + Math.round(r.w) + ' × ' + Math.round(r.h) + ' px. The body mapper now sees this figure only.';
 }
@@ -1740,7 +1825,8 @@ function restoreFullReference() {
     if (!IMG_SOURCE) return;
     IMG = IMG_SOURCE; imageMask(); CROP_R = null; DEPC = null;
     REF_SELECT = fullReferenceSelection();
-    try { if (IMG_SOURCE.url) localStorage.setItem('body_forge_image', IMG_SOURCE.url); localStorage.removeItem('body_forge_crop_rect'); } catch (_) {}
+    if (IMG_SOURCE.url) blobSet('body_forge_image', IMG_SOURCE.url);
+    blobDel('body_forge_crop_rect');
     drawThumb(); drawReferencePicker(); rebuild(); syncReferenceUI(); saveSession();
     el('refCropInfo').textContent = 'Full source restored. Drag a new crop around one figure.';
 }
@@ -1762,13 +1848,11 @@ function loadImageURL(url, then, asSource = true) {
         let small = url;
         try { small = cv.toDataURL('image/jpeg', 0.90); } catch (_) {}
         setImageFromCanvas(cv, small, asSource);
-        try {
-            if (asSource) {
-                localStorage.setItem('body_forge_image_source', small);
-                localStorage.setItem('body_forge_image', small);
-                localStorage.removeItem('body_forge_crop_rect');
-            } else localStorage.setItem('body_forge_image', small);
-        } catch (_) {}
+        if (asSource) {
+            blobSet('body_forge_image_source', small);
+            blobSet('body_forge_image', small);
+            blobDel('body_forge_crop_rect');
+        } else blobSet('body_forge_image', small);
         if (then) then();
     };
     im.onerror = () => { const info = el('refCropInfo') || el('imgInfo'); if (info) info.textContent = 'That file could not be read as an image.'; };
@@ -1776,15 +1860,15 @@ function loadImageURL(url, then, asSource = true) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// THREE — scene, render on demand, orbit camera with no drift
+// THREE — scene, sleeping render loop, orbit camera
 // ═══════════════════════════════════════════════════════════════
 const canvas = el('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05070f);
+scene.background = new THREE.Color(0x2a3144);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.02, 60);
 const modelRoot = new THREE.Group();
 scene.add(modelRoot);
@@ -1792,7 +1876,8 @@ const refMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: 
 const refMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), refMaterial);
 refMesh.visible = false; refMesh.frustumCulled = false; refMesh.renderOrder = 1;
 modelRoot.add(refMesh);
-scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x2a2218, 0.95));
+const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x2a2218, 0.95);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1dc, 0.85);
 sun.position.set(1.6, 3.2, 2.2);
 sun.castShadow = true;
@@ -1803,13 +1888,37 @@ scene.add(sun);
 const fill = new THREE.DirectionalLight(0x9db3ff, 0.25);
 fill.position.set(-2, 1.2, -1.5);
 scene.add(fill);
-const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshStandardMaterial({ color: 0x141a33, roughness: 1 }));
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x3b4560, roughness: 1 });
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
-const ringLine = new THREE.LineLoop(new THREE.CircleGeometry(1.6, 48).toNonIndexed(), new THREE.LineBasicMaterial({ color: 0x2a3150 }));
+const ringMat = new THREE.LineBasicMaterial({ color: 0x5a6584 });
+const ringLine = new THREE.LineLoop(new THREE.CircleGeometry(1.6, 48).toNonIndexed(), ringMat);
 ringLine.rotation.x = -Math.PI / 2; ringLine.position.y = 0.001;
 scene.add(ringLine);
+
+const STAGE_PRESETS = {
+    studio:  { bg: 0x2a3144, gnd: 0x3b4560, ring: 0x5a6584, sky: 0xdfe6ff, gndL: 0x2a2218, sun: 0xfff1dc, sunI: .85, fill: 0x9db3ff, fillI: .25 },
+    clay:    { bg: 0x2c2420, gnd: 0x3c312b, ring: 0x6b574b, sky: 0xffe8d2, gndL: 0x302018, sun: 0xffdfbf, sunI: .95, fill: 0xd4a373, fillI: .30 },
+    neutral: { bg: 0x42464d, gnd: 0x545961, ring: 0x767c87, sky: 0xffffff, gndL: 0x3a3a3a, sun: 0xffffff, sunI: .85, fill: 0xd8e0eb, fillI: .35 },
+    paper:   { bg: 0xe6e1cc, gnd: 0xdad4bc, ring: 0xa8a18a, sky: 0xffffff, gndL: 0x968f78, sun: 0xfff8eb, sunI: .80, fill: 0xc2ccd8, fillI: .32 }
+};
+function applyStagePreset(name) {
+    const p = STAGE_PRESETS[name] || STAGE_PRESETS.studio;
+    S.stagePreset = STAGE_PRESETS[name] ? name : 'studio';
+    scene.background.setHex(p.bg);
+    groundMat.color.setHex(p.gnd);
+    ringMat.color.setHex(p.ring);
+    hemi.color.setHex(p.sky);
+    hemi.groundColor.setHex(p.gndL);
+    sun.color.setHex(p.sun);
+    sun.intensity = p.sunI;
+    fill.color.setHex(p.fill);
+    fill.intensity = p.fillI;
+    if (el('stagePreset')) el('stagePreset').value = S.stagePreset;
+    ask();
+}
 
 const bodyGeo = new THREE.BufferGeometry();
 const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.82, metalness: 0 });
@@ -1824,13 +1933,22 @@ const bones = new THREE.LineSegments(boneGeo, new THREE.LineBasicMaterial({ colo
 bones.renderOrder = 5; bones.visible = false;
 modelRoot.add(bones);
 
-let needs = true;
-const ask = () => { needs = true; };
+let needs = true, rebuildPending = false, loopHandle = 0, turntableOn = false, lastLoopT = 0;
+function wakeLoop() {
+    if (!loopHandle) loopHandle = requestAnimationFrame(loop);
+}
+const ask = () => { needs = true; wakeLoop(); };
+function scheduleRebuild() {
+    if (rebuildPending) return;
+    rebuildPending = true;
+    wakeLoop();
+}
+
 function syncReferenceOverlay() {
     if (!refMesh || !refMaterial) return;
     refMesh.visible = !!S.refVisible && !!IMG;
+    if (!refMesh.visible) { ask(); return; }
     refMaterial.opacity = clamp(Number(S.refOpacity) || .34, .05, .85);
-    if (!IMG) { ask(); return; }
     if (refMesh.userData.image !== IMG || refMesh.userData.maskVersion !== IMG.maskVersion) {
         const cv = document.createElement('canvas'); cv.width = IMG.w; cv.height = IMG.h;
         const g = cv.getContext('2d'), id = g.createImageData(IMG.w, IMG.h), src = IMG.d, mask = IMG.m;
@@ -1857,7 +1975,7 @@ function syncReferenceOverlay() {
     let maxY = 0;
     for (const bone of BONES) maxY = Math.max(maxY, bone[0][1], bone[1][1]);
     maxY = Math.max(.01, maxY);
-    const b = IMG.box || [0, 0, IMG.w - 1, IMG.h - 1], bw = Math.max(1, b[2] - b[0] + 1), bh = Math.max(1, b[3] - b[1] + 1);
+    const b = IMG.box || [0, 0, IMG.w - 1, IMG.h - 1], bh = Math.max(1, b[3] - b[1] + 1);
     const h = maxY / (bh / IMG.h) * clamp(Number(S.refScale) || 1, .5, 2), w = h * IMG.w / IMG.h;
     const cx = (b[0] + b[2]) * .5, bottom = b[3] + 1;
     refMesh.scale.set(w, h, 1);
@@ -1866,11 +1984,9 @@ function syncReferenceOverlay() {
     ask();
 }
 function rebuild() {
+    rebuildPending = false;
     try {
         buildBody();
-        // A fresh geometry every rebuild. Three r128 keeps an existing normal buffer (and the
-        // wireframe index) at its OLD size, so when the triangle count grows — more sides,
-        // gear, tail — the GPU refuses to draw and the body vanishes.
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(POS, 3));
         g.setAttribute('color', new THREE.Float32BufferAttribute(COL, 3));
@@ -1894,7 +2010,6 @@ function rebuild() {
     ask();
 }
 
-// orbit camera — yaw/pitch/distance around a target; no inertia, nothing moves on its own
 const cam = { yaw: 0.65, pitch: 0.18, dist: 3.4, tx: 0, ty: 0.9, tz: 0 };
 function frameModel() {
     let maxY = 0; for (let i = 1; i < POS.length; i += 3) if (POS[i] > maxY) maxY = POS[i];
@@ -1944,33 +2059,27 @@ const endP = e => { ptrs.delete(e.pointerId); pinch0 = 0; mid0 = ptrs.size ? mid
 canvas.addEventListener('pointerup', endP); canvas.addEventListener('pointercancel', endP);
 canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(0.05, Math.min(50, cam.dist * Math.exp(e.deltaY * 0.0012))); ask(); }, { passive: false });
 
-// LOOK AT CAM — the head (and the neck under it) turns to follow the camera; the body stays where it is.
-//   anim   : only while a clip is playing (default) — at rest you can still orbit round to inspect the face from any side
-//   always : whenever there is a camera to look at, playing or not
-//   off    : the head does whatever the clip says and nothing else
-// It eases rather than snapping, stops at what a neck can do (about 80° round, a little up/down), and when the camera
-// goes round behind the character the head comes back to centre instead of twisting all the way round.
-const LOOK = { mode: 'anim', yaw: 0, pitch: 0, ay: 0, ap: 0, geo: null, last: 0 };
+const LOOK = { mode: 'anim', yaw: 0, pitch: 0, ay: 0, ap: 0, geo: null, last: 0, settling: false };
 const LOOK_MODES = ['anim', 'always', 'off'];
 const _lsm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / ((b - a) || 1e-9))); return t * t * (3 - 2 * t); };
-function lookAddTo(rot) {                                       // fold the look into the head bone's rotation (degrees)
+function lookAddTo(rot) {
     if (!LOOK.yaw && !LOOK.pitch) return;
     const r = rot[2] || [0, 0, 0];
-    rot[2] = [r[0] - LOOK.pitch, r[1] + LOOK.yaw, r[2]];        // +ry turns the face toward +x; +rx tips it down, so up is −
+    rot[2] = [r[0] - LOOK.pitch, r[1] + LOOK.yaw, r[2]];
 }
 function lookTick(now) {
     const dt = Math.min(0.1, Math.max(0, (now - (LOOK.last || now)) / 1000)); LOOK.last = now;
-    if (LOOK.geo !== body.geometry) { LOOK.geo = body.geometry; LOOK.ay = 0; LOOK.ap = 0; }       // a rebuild hands us a fresh rest-pose body
+    if (LOOK.geo !== body.geometry) { LOOK.geo = body.geometry; LOOK.ay = 0; LOOK.ap = 0; }
     const active = LOOK.mode === 'always' || (LOOK.mode === 'anim' && ANIM.on);
     let ty = 0, tp = 0;
     if (active) {
-        const rig = (rigDirty || RIGDATA) ? ensureRig() : null;        // a body with no usable skeleton is not retried every frame
+        const rig = (rigDirty || RIGDATA) ? ensureRig() : null;
         if (rig) {
             const hp = rig.piv[2], k = S.overallScale || 1;
             const dx = camera.position.x - hp[0] * k, dy = camera.position.y - hp[1] * k, dz = camera.position.z - hp[2] * k;
             const yd = Math.atan2(dx, dz) * 180 / Math.PI, pd = Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI;
             const ay = Math.abs(yd);
-            ty = Math.max(-80, Math.min(80, yd)) * _lsm(150, 105, ay);                              // behind the character: look ahead again
+            ty = Math.max(-80, Math.min(80, yd)) * _lsm(150, 105, ay);
             tp = Math.max(-28, Math.min(24, pd)) * _lsm(150, 105, ay) * 0.8;
         }
     }
@@ -1978,9 +2087,10 @@ function lookTick(now) {
     LOOK.yaw += (ty - LOOK.yaw) * k; LOOK.pitch += (tp - LOOK.pitch) * k;
     if (Math.abs(LOOK.yaw) < 0.02 && ty === 0) LOOK.yaw = 0;
     if (Math.abs(LOOK.pitch) < 0.02 && tp === 0) LOOK.pitch = 0;
-    if (ANIM.on) { LOOK.ay = LOOK.yaw; LOOK.ap = LOOK.pitch; return; }                              // animTick applies it every frame
-    if (Math.abs(LOOK.yaw - LOOK.ay) < 0.01 && Math.abs(LOOK.pitch - LOOK.ap) < 0.01) return;      // nothing new to draw
-    if (!LOOK.yaw && !LOOK.pitch) { restPose(); return; }                                           // eased all the way home: exact rest pose
+    LOOK.settling = Math.abs(ty - LOOK.yaw) > 0.02 || Math.abs(tp - LOOK.pitch) > 0.02;
+    if (ANIM.on) { LOOK.ay = LOOK.yaw; LOOK.ap = LOOK.pitch; return; }
+    if (Math.abs(LOOK.yaw - LOOK.ay) < 0.01 && Math.abs(LOOK.pitch - LOOK.ap) < 0.01) return;
+    if (!LOOK.yaw && !LOOK.pitch) { restPose(); return; }
     const rig = (rigDirty || RIGDATA) ? ensureRig() : null; if (!rig) return;
     const attr = body.geometry.attributes.position; if (attr.array.length !== rig.base.length) return;
     const rot = []; for (let b = 0; b < rig.nb; b++) rot.push([0, 0, 0]);
@@ -1991,17 +2101,67 @@ function lookTick(now) {
 }
 function lookSync() { el('bFace').textContent = 'Look at cam: ' + LOOK.mode; el('bFace').classList.toggle('on', LOOK.mode !== 'off'); }
 
-function loop() {
-    if (typeof animTick === 'function') animTick(performance.now());
-    lookTick(performance.now());
+function loop(now) {
+    loopHandle = 0;
+    const t = Number.isFinite(now) ? now : performance.now();
+    const dt = lastLoopT ? Math.min(0.1, Math.max(0, (t - lastLoopT) / 1000)) : 0;
+    lastLoopT = t;
+    if (rebuildPending) rebuild();
+    if (turntableOn) { cam.yaw += dt * 0.7; needs = true; }
+    if (typeof animTick === 'function') animTick(t);
+    lookTick(t);
     if (needs) { needs = false; placeCamera(); renderer.render(scene, camera); }
-    requestAnimationFrame(loop);
+    if (ANIM.on || turntableOn || rebuildPending || needs || LOOK.settling || LOOK.mode === 'always') {
+        loopHandle = requestAnimationFrame(loop);
+    } else {
+        lastLoopT = 0;
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════
-// UI — tabs built from the parameter table
+// UNDO / REDO HISTORY + UI
 // ═══════════════════════════════════════════════════════════════
+const HISTORY = { past: [], future: [], limit: 25 };
+const cloneState = () => JSON.stringify({ preset: presetName, S });
+function syncUndoUI() {
+    el('bUndo').disabled = HISTORY.past.length === 0;
+    el('bRedo').disabled = HISTORY.future.length === 0;
+}
+function pushHistory(snapshotJson) {
+    const snap = snapshotJson || cloneState();
+    if (HISTORY.past.length && HISTORY.past[HISTORY.past.length - 1] === snap) return;
+    HISTORY.past.push(snap);
+    if (HISTORY.past.length > HISTORY.limit) HISTORY.past.shift();
+    HISTORY.future.length = 0;
+    syncUndoUI();
+}
+function applyHistorySnapshot(snapStr) {
+    const d = JSON.parse(snapStr);
+    defaults();
+    for (const k in d.S) if (k in S) S[k] = d.S[k];
+    S.accessories = Array.isArray(S.accessories) ? S.accessories : [];
+    S.accSeq = Math.max(Number(S.accSeq)||0, ...S.accessories.map(a=>Number(a.id)||0));
+    presetName = d.preset || 'humanoid';
+    applyStagePreset(S.stagePreset || 'studio');
+    syncUI(); rebuild(); saveSession();
+}
+el('bUndo').addEventListener('click', () => {
+    if (!HISTORY.past.length) return;
+    HISTORY.future.push(cloneState());
+    applyHistorySnapshot(HISTORY.past.pop());
+    syncUndoUI();
+    el('hudMsg').textContent = 'undone';
+});
+el('bRedo').addEventListener('click', () => {
+    if (!HISTORY.future.length) return;
+    HISTORY.past.push(cloneState());
+    applyHistorySnapshot(HISTORY.future.pop());
+    syncUndoUI();
+    el('hudMsg').textContent = 'redone';
+});
+
 const panes = {};
+let activeTab = 'shape';
 for (const [id, name] of TABS) {
     const t = document.createElement('button'); t.type = 'button'; t.className = 'tab' + (id === 'shape' ? ' on' : ''); t.textContent = name; t.dataset.tab = id;
     el('tabs').appendChild(t);
@@ -2010,11 +2170,13 @@ for (const [id, name] of TABS) {
 }
 el('tabs').addEventListener('click', e => {
     const t = e.target.closest('.tab'); if (!t) return;
+    activeTab = t.dataset.tab;
     for (const x of el('tabs').children) x.classList.toggle('on', x === t);
-    for (const k in panes) panes[k].classList.toggle('on', k === t.dataset.tab);
-    if (t.dataset.tab === 'shape') syncScaleUI();
+    for (const k in panes) panes[k].classList.toggle('on', k === activeTab);
+    if (activeTab === 'shape') syncScaleUI();
 });
-// ═══ Cyberwear panel: recipes, colourways, layer tiles. Everything applies instantly on tap. ═══
+
+// ═══ Cyberwear panel ═══
 const CYBER_FLAGS = ['Jacket','Vest','Shoulders','Cuffs','Hood','Gaiter','Harness','Rig','Belt','Bag','ArmStraps','Pants','Cargo','Knee','Shin','Apron'].map(k => 'cyber' + k);
 const CYBER_GROUPS = [
     ['Outer shell',  [['cyberJacket','Shell jacket'],['cyberVest','Chest vest / overlay'],['cyberShoulders','Extended shoulders'],['cyberCuffs','Technical cuffs']]],
@@ -2041,7 +2203,6 @@ const CYBER_PALETTES = {
 const CYBER_PAL_LABEL = { midnight:'Midnight / red', arctic:'Arctic / red', mono:'Graphite', void:'Void / white', blue:'Deep blue / cyan', acid:'Olive / acid', sage:'Sage / orange', coyote:'Coyote / sand', rust:'Rust / orange', violet:'Violet / UV', rose:'Black / rose', crimson:'Oxblood / red' };
 const CYBER_COLOR_KEYS = C_DEF.filter(c => c[0].startsWith('colCyber')).map(c => c[0]);
 const CYBER_COLOR_LABEL = { colCyberShell:'Jacket body', colCyberSleeve:'Sleeves', colCyberPants:'Trousers', colCyberLayer:'Vest / panels / belt', colCyberHood:'Hood / gaiter', colCyberCargo:'Pockets / pouches', colCyberAccent:'Straps / accents', colCyberHardware:'Metal / hardware' };
-// recipes: a flag list, optional slider values (anything omitted returns to its default), a front style and a palette
 const CYBER_RECIPES = {
     signal:  { name:'Signal shell', note:'Split front, red webbing', front:'split', pal:'midnight',
         flags:cwFlags('Jacket Pants Hood Harness Cargo Shoulders Cuffs Belt Knee'),
@@ -2116,9 +2277,10 @@ function syncCyberUI() {
     const info = el('cyberInfo'), r = CYBER_RECIPES[S.cyberRecipe];
     if (info) info.textContent = `${on} of ${CYBER_FLAGS.length} layers on · ${r && S.cyberRecipe !== 'clear' ? r.name : 'custom build'}`;
 }
-const cwCommit = () => { syncCyberSliders(); syncCyberUI(); rebuild(); saveSession(); };
+const cwCommit = () => { syncCyberSliders(); syncCyberUI(); scheduleRebuild(); saveSession(); };
 function setCyberRecipe(name) {
     const r = CYBER_RECIPES[name]; if (!r) return;
+    pushHistory();
     for (const k of CYBER_FLAGS) S[k] = false;
     Object.assign(S, r.flags);
     for (const p of P_DEF) if (p[0] === 'cyberwear') S[p[2]] = (r.values && p[2] in r.values) ? r.values[p[2]] : p[7];
@@ -2130,6 +2292,7 @@ function setCyberRecipe(name) {
 function applyCyberRecipe(name) { setCyberRecipe(name); cwCommit(); }
 function applyCyberPalette(name) {
     const pal = CYBER_PALETTES[name]; if (!pal) return;
+    pushHistory();
     Object.assign(S, pal); S.cyberPalette = name; cwCommit();
 }
 function cyberRemix() {
@@ -2147,7 +2310,6 @@ function cyberRemix() {
 function cwMarkCustom() { S.cyberRecipe = 'custom'; syncCyberUI(); }
 
 function cwInit() {
-    // tag the generated sliders so each sub-tab shows only its own group
     let cur = 'fit';
     for (const n of panes.cyberwear.children) {
         if (n.dataset.cw) continue;
@@ -2158,28 +2320,32 @@ function cwInit() {
         const nav = e.target.closest('#cwNav button'); if (nav) { showCW(nav.dataset.t); return; }
         const rc = e.target.closest('[data-recipe]'); if (rc) { cwTick(); applyCyberRecipe(rc.dataset.recipe); return; }
         const pl = e.target.closest('[data-pal]'); if (pl) { cwTick(); applyCyberPalette(pl.dataset.pal); return; }
-        const fr = e.target.closest('[data-front]'); if (fr) { cwTick(); S.cyberFrontStyle = fr.dataset.front; S.cyberRecipe = 'custom'; syncCyberUI(); rebuild(); saveSession(); return; }
+        const fr = e.target.closest('[data-front]'); if (fr) { cwTick(); pushHistory(); S.cyberFrontStyle = fr.dataset.front; S.cyberRecipe = 'custom'; syncCyberUI(); scheduleRebuild(); saveSession(); return; }
         const ac = e.target.closest('[data-act]'); if (!ac) return;
         cwTick();
         const a = ac.dataset.act;
         if (a === 'remix') cyberRemix();
         else if (a === 'strip') applyCyberRecipe('clear');
-        else if (a === 'allon' || a === 'alloff') { for (const k of CYBER_FLAGS) S[k] = a === 'allon'; S.cyberRecipe = 'custom'; cwCommit(); }
-        else if (a === 'resetfit') { for (const p of P_DEF) if (p[0] === 'cyberwear') S[p[2]] = p[7]; S.cyberRecipe = 'custom'; cwCommit(); }
+        else if (a === 'allon' || a === 'alloff') { pushHistory(); for (const k of CYBER_FLAGS) S[k] = a === 'allon'; S.cyberRecipe = 'custom'; cwCommit(); }
+        else if (a === 'resetfit') { pushHistory(); for (const p of P_DEF) if (p[0] === 'cyberwear') S[p[2]] = p[7]; S.cyberRecipe = 'custom'; cwCommit(); }
     });
-    for (const k of CYBER_FLAGS) el(k).addEventListener('change', e => { S[k] = e.target.checked; S.cyberRecipe = 'custom'; syncCyberUI(); rebuild(); saveSession(); });
+    for (const k of CYBER_FLAGS) el(k).addEventListener('change', e => { pushHistory(); S[k] = e.target.checked; S.cyberRecipe = 'custom'; syncCyberUI(); scheduleRebuild(); saveSession(); });
     for (const p of P_DEF) if (p[0] === 'cyberwear') el('p_' + p[2]).addEventListener('input', cwMarkCustom);
-    for (const k of CYBER_COLOR_KEYS) el('cyberCol_' + k).addEventListener('input', e => {
-        S[k] = e.target.value; S.cyberPalette = 'custom';
-        if (el('p_' + k)) el('p_' + k).value = e.target.value;
-        for (const b of document.querySelectorAll('[data-pal]')) b.classList.remove('on');
-        rebuild(); saveSession();
-    });
+    for (const k of CYBER_COLOR_KEYS) {
+        let histSnap = null;
+        el('cyberCol_' + k).addEventListener('pointerdown', () => { histSnap = cloneState(); });
+        el('cyberCol_' + k).addEventListener('input', e => {
+            if (histSnap) { pushHistory(histSnap); histSnap = null; }
+            S[k] = e.target.value; S.cyberPalette = 'custom';
+            if (el('p_' + k)) el('p_' + k).value = e.target.value;
+            for (const b of document.querySelectorAll('[data-pal]')) b.classList.remove('on');
+            scheduleRebuild(); saveSession();
+        });
+    }
     showCW('looks');
     syncCyberUI();
 }
 
-// preset picker heads the Shape tab
 panes.shape.insertAdjacentHTML('beforeend', `<div class="cg full"><label>Starting body</label><select id="presetSel">
     <option value="humanoid">Humanoid</option><option value="monkey">Monkey</option><option value="stocky">Stocky</option>
     <option value="slim">Slim</option><option value="blocky">Blocky (box style)</option><option value="techwear">Techwear (baseline outfit)</option></select></div>`);
@@ -2205,7 +2371,7 @@ panes.head.insertAdjacentHTML('afterbegin', `
     <div class="cg"><label>Mark colour</label><input type="color" id="p_colMark"></div>
     <div class="cg"><label>Lip colour</label><input type="color" id="p_colLips"></div>
 `);
-el('faceMark').addEventListener('change', e => { S.faceMark = e.target.value; rebuild(); saveSession(); });
+el('faceMark').addEventListener('change', e => { pushHistory(); S.faceMark = e.target.value; scheduleRebuild(); saveSession(); });
 const fmt = (p, v) => {
     const deg = p[3].includes('°'), dec = p[6] >= 1 ? 0 : p[6] >= .01 ? 2 : 3;
     return deg ? Math.round(v) + '°' : (+v).toFixed(dec);
@@ -2214,7 +2380,7 @@ const lastSec = {};
 for (const p of P_DEF) {
     const [tab, sec, key, label, mn, mx, st] = p;
     if (lastSec[tab] !== sec) { panes[tab].insertAdjacentHTML('beforeend', `<div class="sec">${sec}</div>`); lastSec[tab] = sec; }
-    panes[tab].insertAdjacentHTML('beforeend', `<div class="cg"><label>${label.replace(' °', '')}<span class="val" id="v_${key}"></span></label>
+    panes[tab].insertAdjacentHTML('beforeend', `<div class="cg"><label data-reset-key="${key}" title="Double-tap to reset">${label.replace(' °', '')}<span class="val" id="v_${key}"></span></label>
         <input type="range" id="p_${key}" min="${mn}" max="${mx}" step="${st}"></div>`);
 }
 cwInit();
@@ -2227,7 +2393,7 @@ panes.hair.insertAdjacentHTML('afterbegin', `
     </select></div>
     <div class="cg"><label>Hair colour</label><input type="color" id="p_colHair"></div>
 `);
-el('hairStyle').addEventListener('change', e => { S.hairStyle = e.target.value; rebuild(); saveSession(); });
+el('hairStyle').addEventListener('change', e => { pushHistory(); S.hairStyle = e.target.value; scheduleRebuild(); saveSession(); });
 panes.gear.insertAdjacentHTML('afterbegin', `
     <div class="cg"><label>Hat</label><select id="g_hat"><option value="none">None</option><option value="beanie">Beanie</option><option value="cap">Cap</option><option value="tophat">Top hat</option></select></div>
     <div class="cg"><label>Hat colour</label><input type="color" id="p_colHat"></div>
@@ -2235,9 +2401,13 @@ panes.gear.insertAdjacentHTML('afterbegin', `
     <div class="cg"><label>Hoodie colour</label><input type="color" id="p_colHood"></div>
     <div class="cg"><label>Mask</label><select id="g_mask"><option value="none">None</option><option value="band">Eye band</option><option value="lower">Lower face</option><option value="plate">Face plate</option></select></div>
     <div class="cg"><label>Mask colour</label><input type="color" id="p_colMask"></div>`);
-for (const [id, key] of [['g_hat', 'hat'], ['g_hoodie', 'hoodie'], ['g_mask', 'mask']]) el(id).addEventListener('change', e => { S[key] = e.target.value; rebuild(); saveSession(); });
-for (const key of ['colHat', 'colHood', 'colMask']) el('p_' + key).addEventListener('input', e => { S[key] = e.target.value; rebuild(); saveSession(); });
-// A proper accessory workshop: many independent pieces, each with its own anchor and transform.
+for (const [id, key] of [['g_hat', 'hat'], ['g_hoodie', 'hoodie'], ['g_mask', 'mask']]) el(id).addEventListener('change', e => { pushHistory(); S[key] = e.target.value; scheduleRebuild(); saveSession(); });
+for (const key of ['colHat', 'colHood', 'colMask']) {
+    let snap = null;
+    el('p_' + key).addEventListener('pointerdown', () => { snap = cloneState(); });
+    el('p_' + key).addEventListener('input', e => { if (snap) { pushHistory(snap); snap = null; } S[key] = e.target.value; scheduleRebuild(); saveSession(); });
+}
+
 const ACCESSORY_TYPES = [
     ['halo','Halo'],['cat-ears','Cat ears'],['horns','Curved horns'],['goggles','Goggles'],['circlet','Circlet'],['earring','Earring'],
     ['choker','Choker'],['necklace','Pendant necklace'],['scarf','Scarf'],['harness','Chest harness'],['chest-badge','Chest badge'],
@@ -2291,7 +2461,7 @@ function syncAccessoryUI() {
     }).join('') : '<option value="">No accessories yet</option>';
     list.value = selectedAccessoryId==null ? '' : String(selectedAccessoryId);
     const a=selectedAccessory();
-    const ids=['accAnchor','accX','accY','accZ','accRX','accRY','accRZ','accScale','accColor','accFinish','accVisible','accDuplicate','accRemove'];
+    const ids=['accAnchor','accX','accY','accZ','accRX','accRY','accRZ','accScale','accColor','accFinish','accVisible','accDuplicate','accMirror','accRemove'];
     for (const id of ids) if (el(id)) el(id).disabled=!a;
     if (!a) { el('accSelected').textContent='Select or add a piece to edit its placement.'; return; }
     const d=ACCESSORY_TYPES.find(x=>x[0]===a.type);
@@ -2304,31 +2474,47 @@ function syncAccessoryUI() {
     }
     el('accColor').value=a.color||'#b8b8b8'; el('accFinish').value=a.finish||'matte'; el('accVisible').checked=a.visible!==false;
 }
-function accessoryChanged(rebuildNow=true) { syncAccessoryUI(); if(rebuildNow){rebuild();saveSession();} }
+function accessoryChanged(rebuildNow=true) { syncAccessoryUI(); if(rebuildNow){scheduleRebuild();saveSession();} }
 function accessoryAdd(type) {
+    pushHistory();
     if (!Array.isArray(S.accessories)) S.accessories=[];
     const a=accessoryDefaults(type); S.accessories.push(a); selectedAccessoryId=a.id; accessoryChanged();
 }
 function accessoryDuplicate() {
     const a=selectedAccessory(); if(!a)return;
+    pushHistory();
     const copy=JSON.parse(JSON.stringify(a)); S.accSeq=(Number(S.accSeq)||0)+1; copy.id=S.accSeq; copy.x=(Number(copy.x)||0)+.025; copy.z=(Number(copy.z)||0)+.012;
     S.accessories.push(copy); selectedAccessoryId=copy.id; accessoryChanged();
 }
+function accessoryMirror() {
+    const a=selectedAccessory(); if(!a)return;
+    pushHistory();
+    const copy=JSON.parse(JSON.stringify(a)); S.accSeq=(Number(S.accSeq)||0)+1; copy.id=S.accSeq;
+    const anc = String(copy.anchor || 'head');
+    if (anc.endsWith('R')) copy.anchor = anc.slice(0, -1) + 'L';
+    else if (anc.endsWith('L')) copy.anchor = anc.slice(0, -1) + 'R';
+    copy.x = -(Number(copy.x) || 0);
+    copy.ry = -(Number(copy.ry) || 0);
+    copy.rz = -(Number(copy.rz) || 0);
+    S.accessories.push(copy); selectedAccessoryId=copy.id; accessoryChanged();
+    el('hudMsg').textContent = 'mirrored to ' + copy.anchor;
+}
 function accessoryRemove() {
     const i=S.accessories.findIndex(a=>String(a.id)===String(selectedAccessoryId)); if(i<0)return;
+    pushHistory();
     S.accessories.splice(i,1); selectedAccessoryId=S.accessories.length?S.accessories[Math.min(i,S.accessories.length-1)].id:null; accessoryChanged();
 }
 panes.accessories.insertAdjacentHTML('beforeend', `
-    <div class="readout full">Accessories are individual mesh pieces, not decals. Add several, choose where each attaches, then move, rotate, scale and recolour them independently. Use the camera to inspect the placement from every side.</div>
+    <div class="readout full">Accessories are individual mesh pieces, not decals. Add several, choose where each attaches, then move, rotate, scale and recolour them independently.</div>
     <div class="acc-panel">
         <div class="acc-title">Accessory inventory</div>
         <div class="cg full"><label>Accessory type</label><select id="accType">${ACCESSORY_TYPES.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></div>
-        <div class="acc-actions"><button type="button" class="b" id="accAdd">Add piece</button><button type="button" class="b g" id="accDuplicate">Duplicate</button><button type="button" class="b g" id="accRemove">Remove</button></div>
+        <div class="acc-actions"><button type="button" class="b" id="accAdd">Add</button><button type="button" class="b g" id="accDuplicate">Duplicate</button><button type="button" class="b g" id="accMirror">Mirror L/R</button><button type="button" class="b g" id="accRemove">Remove</button></div>
         <div class="cg full"><label>Placed pieces</label><select id="accList" class="acc-list" size="4"><option value="">No accessories yet</option></select></div>
         <div class="readout acc-note" id="accSelected">Select or add a piece to edit its placement.</div>
         <div class="cg full"><label>Attachment point</label><select id="accAnchor">${ACCESSORY_ANCHORS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></div>
         <div class="sec full">Position · local to attachment point</div>
-        ${[['X','Left / right'],['Y','Up / down'],['Z','Forward / back']].map(x=>`<div class="cg"><label>${x[1]} <span class="val" id="accVX">0.000</span></label><input type="range" id="acc${x[0]}" min="-.30" max=".30" step=".001"></div>`).join('')}
+        ${[['X','Left / right'],['Y','Up / down'],['Z','Forward / back']].map(x=>`<div class="cg"><label>${x[1]} <span class="val" id="accV${x[0]}">0.000</span></label><input type="range" id="acc${x[0]}" min="-.30" max=".30" step=".001"></div>`).join('')}
         <div class="sec full">Rotation</div>
         ${[['RX','Tilt X'],['RY','Turn Y'],['RZ','Roll Z']].map(x=>`<div class="cg"><label>${x[1]} <span class="val" id="accV${x[0]}">0</span></label><input type="range" id="acc${x[0]}" min="-180" max="180" step="1"></div>`).join('')}
         <div class="cg full"><label>Size <span class="val" id="accVScale">1.00×</span></label><input type="range" id="accScale" min=".10" max="3.00" step=".01"></div>
@@ -2336,17 +2522,34 @@ panes.accessories.insertAdjacentHTML('beforeend', `
         <div class="cg"><label>Finish</label><select id="accFinish"><option value="matte">Matte</option><option value="bright-metal">Bright metal</option><option value="dark-metal">Dark metal</option><option value="gold">Gold tone</option><option value="ceramic">Ceramic</option></select></div>
         <label class="full"><input type="checkbox" id="accVisible" checked> Show this piece</label>
     </div>
-    <div class="readout full">Tip: use Duplicate to make pairs, then switch the attachment point from right to left. The accessory transforms are included in saved bodies, settings, OBJ and mesh JSON.</div>
 `);
 el('accAdd').addEventListener('click',()=>accessoryAdd(el('accType').value));
 el('accDuplicate').addEventListener('click',accessoryDuplicate);
+el('accMirror').addEventListener('click',accessoryMirror);
 el('accRemove').addEventListener('click',accessoryRemove);
 el('accList').addEventListener('change',e=>{selectedAccessoryId=e.target.value||null;syncAccessoryUI();});
-for(const [id,key] of [['accAnchor','anchor'],['accColor','color'],['accFinish','finish']]) el(id).addEventListener(id==='accColor'?'input':'change',e=>{const a=selectedAccessory();if(!a)return;a[key]=e.target.value;accessoryChanged();});
-for(const [id,key] of [['accX','x'],['accY','y'],['accZ','z'],['accRX','rx'],['accRY','ry'],['accRZ','rz'],['accScale','scale']]) el(id).addEventListener('input',e=>{const a=selectedAccessory();if(!a)return;a[key]=+e.target.value;syncAccessoryUI();rebuild();saveSession();});
-el('accVisible').addEventListener('change',e=>{const a=selectedAccessory();if(!a)return;a.visible=e.target.checked;accessoryChanged();});
+for(const [id,key] of [['accAnchor','anchor'],['accColor','color'],['accFinish','finish']]) {
+    let snap = null;
+    if (id === 'accColor') el(id).addEventListener('pointerdown', () => { snap = cloneState(); });
+    el(id).addEventListener(id==='accColor'?'input':'change',e=>{
+        const a=selectedAccessory();if(!a)return;
+        if (id==='accColor') { if(snap){pushHistory(snap);snap=null;} } else pushHistory();
+        a[key]=e.target.value;accessoryChanged();
+    });
+}
+for(const [id,key] of [['accX','x'],['accY','y'],['accZ','z'],['accRX','rx'],['accRY','ry'],['accRZ','rz'],['accScale','scale']]) {
+    let snap = null;
+    el(id).addEventListener('pointerdown', () => { snap = cloneState(); });
+    el(id).addEventListener('input',e=>{
+        const a=selectedAccessory();if(!a)return;
+        if (snap) { pushHistory(snap); snap = null; }
+        a[key]=+e.target.value;syncAccessoryUI();scheduleRebuild();saveSession();
+    });
+}
+el('accVisible').addEventListener('change',e=>{const a=selectedAccessory();if(!a)return;pushHistory();a.visible=e.target.checked;accessoryChanged();});
+
 panes.reference.insertAdjacentHTML('beforeend', `
-    <div class="readout full">Choose one person from a reference board first. Drag a rectangle around that figure, crop it, then use the ghost guide to line the photo up behind the model. This transfers a 2D reference onto the mesh; it does not invent the hidden back or side of an outfit.</div>
+    <div class="readout full">Choose one person from a reference board first. Drag a rectangle around that figure, crop it, then use the ghost guide to line the photo up behind the model.</div>
     <div class="sec full">01 · Pick one reference</div>
     <div class="ref-actions">
         <button type="button" class="b" id="imgLoad">Load image</button>
@@ -2355,7 +2558,7 @@ panes.reference.insertAdjacentHTML('beforeend', `
         <button type="button" class="b g" id="refRestore">Restore full image</button>
     </div>
     <canvas id="refPicker" width="640" height="360" class="full ref-picker"></canvas>
-    <div class="readout full" id="refCropInfo">Load a reference image, then drag over a single figure. The crop box can be adjusted before applying it.</div>
+    <div class="readout full" id="refCropInfo">Load a reference image, then drag over a single figure.</div>
     <div class="sec full">02 · Align the 3D model</div>
     <div class="ref-guide-box">
         <label class="full"><input type="checkbox" id="refGuide"> Show cut-out reference behind model</label>
@@ -2373,7 +2576,6 @@ panes.reference.insertAdjacentHTML('beforeend', `
     <div class="readout full" id="imgInfo"></div>
     <div class="sec full">04 · Fine-tune mapping</div>
     <input type="file" id="imgFile" accept="image/*" style="display:none">`);
-// Move the existing From image sliders into the Reference tab so every mapping control lives beside the source image.
 {
     const look = panes.look, sec = [...look.querySelectorAll('.sec')].find(x => x.textContent === 'From image');
     if (sec) {
@@ -2384,7 +2586,7 @@ panes.reference.insertAdjacentHTML('beforeend', `
     }
 }
 
-{   // DEPTH SKIN controls sit under their sliders in the Look tab
+{
     const look = panes.look, sec = [...look.querySelectorAll('.sec')].find(x => x.textContent === 'Depth skin');
     let last = sec; while (last && last.nextElementSibling && !last.nextElementSibling.classList.contains('sec')) last = last.nextElementSibling;
     if (last) last.insertAdjacentHTML('afterend', `
@@ -2395,6 +2597,14 @@ panes.reference.insertAdjacentHTML('beforeend', `
         <input type="file" id="skPick" accept=".json,.txt,application/json,text/plain" style="display:none">
         <div class="readout full" id="skinInfo"></div>`);
 }
+panes.look.insertAdjacentHTML('afterbegin', `
+    <div class="sec">Stage</div>
+    <div class="cg full"><label>Lighting & background</label><select id="stagePreset">
+        <option value="studio">Studio dark</option><option value="clay">Warm clay</option>
+        <option value="neutral">Neutral grey</option><option value="paper">Light paper</option>
+    </select></div>
+`);
+el('stagePreset').addEventListener('change', e => { pushHistory(); applyStagePreset(e.target.value); saveSession(); });
 panes.look.insertAdjacentHTML('beforeend', '<div class="sec">Body palette</div>');
 for (const [key, label] of C_DEF) if (key !== 'colHair' && key !== 'colLips' && key !== 'colMark') panes.look.insertAdjacentHTML('beforeend', `<div class="cg"><label>${label}</label><input type="color" id="p_${key}"></div>`);
 panes.sets.insertAdjacentHTML('beforeend', `
@@ -2406,9 +2616,7 @@ panes.sets.insertAdjacentHTML('beforeend', `
     <button type="button" class="b g" id="setReset">Reset to preset</button>
     <div class="readout full" id="setInfo">Your last body comes back automatically when you reopen the page.</div>`);
 panes.export.insertAdjacentHTML('beforeend', `
-    <button type="button" class="b" id="xSend">Send to game</button>
-    <a class="b g" href="game.html" style="text-decoration:none;text-align:center">Open game ›</a>
-    <div class="readout full">Send to game parks the animated character on this device. In the game: world forge → models → monkey ← body forge, or you ← body forge. To move a body to another device, use Save animated character file (Animate tab).</div>
+    <button type="button" class="b" id="fGlb">Save GLB file (Blender/3D)</button>
     <button type="button" class="b" id="fJson">Save mesh JSON file</button>
     <button type="button" class="b" id="fObj">Save OBJ file</button>
     <button type="button" class="b" id="fParams">Save settings file</button>
@@ -2418,19 +2626,14 @@ panes.export.insertAdjacentHTML('beforeend', `
     <button type="button" class="b g" id="xObj">Copy OBJ</button>
     <button type="button" class="b g" id="xParams">Copy settings</button>
     <button type="button" class="b g" id="xImport">Load settings from box</button>
-    <div class="readout full" id="xInfo">Mesh JSON contains the complete body and all placed accessory geometry. Settings exports retain the editable accessory inventory.</div>
+    <div class="readout full" id="xInfo">GLB includes vertex normals and vertex colours for Blender, Godot, and Unity. Mesh JSON includes the complete body and placed accessories.</div>
     <textarea id="exportBox" class="full" spellcheck="false" placeholder="exports appear here — select all and copy if the clipboard is blocked; paste settings here to load them"></textarea>`);
 
-let scaleMode = 'coarse';
-let scaleFineCenter = 1;
-let scaleGesture = null;
-let scaleReadoutTap = 0;
+let scaleMode = 'coarse', scaleFineCenter = 1, scaleGesture = null, scaleReadoutTap = 0;
 const SCALE_MIN = 0.1, SCALE_MAX = 5;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function scaleBounds() {
-    if (scaleMode === 'fine') {
-        return { min: Math.max(SCALE_MIN, scaleFineCenter * 0.9), max: Math.min(SCALE_MAX, scaleFineCenter * 1.1) };
-    }
+    if (scaleMode === 'fine') return { min: Math.max(SCALE_MIN, scaleFineCenter * 0.9), max: Math.min(SCALE_MAX, scaleFineCenter * 1.1) };
     return { min: SCALE_MIN, max: SCALE_MAX };
 }
 function scaleToT(v, bounds) {
@@ -2439,9 +2642,7 @@ function scaleToT(v, bounds) {
 }
 function scaleFromT(t, bounds) {
     t = clamp(t, 0, 1);
-    return scaleMode === 'fine'
-        ? bounds.min + (bounds.max - bounds.min) * t
-        : bounds.min * Math.pow(bounds.max / bounds.min, t);
+    return scaleMode === 'fine' ? bounds.min + (bounds.max - bounds.min) * t : bounds.min * Math.pow(bounds.max / bounds.min, t);
 }
 function syncScaleUI() {
     const value = clamp(+S.overallScale || 1, SCALE_MIN, SCALE_MAX);
@@ -2469,7 +2670,6 @@ function setOverallScale(next) {
     const factor = next / previous;
     S.overallScale = next;
     modelRoot.scale.setScalar(next);
-    // Preserve the current orbit and zoom proportion as the body grows or shrinks.
     cam.tx *= factor; cam.ty *= factor; cam.tz *= factor;
     cam.dist = clamp(cam.dist * factor, 0.05, 50);
     syncScaleUI(); ask(); saveSession();
@@ -2482,18 +2682,17 @@ function toggleScaleMode() {
 function setScaleFromX(clientX) {
     const rect = el('scaleTrack').getBoundingClientRect();
     const t = (clientX - rect.left - 10) / Math.max(1, rect.width - 20);
-    const bounds = scaleBounds();
-    setOverallScale(scaleFromT(t, bounds));
+    setOverallScale(scaleFromT(t, scaleBounds()));
 }
 el('scaleTrack').addEventListener('pointerdown', e => {
     if (e.button !== undefined && e.button !== 0) return;
-    scaleGesture = { id: e.pointerId, x: e.clientX, lastX: e.clientX, moved: false };
+    scaleGesture = { id: e.pointerId, x: e.clientX, lastX: e.clientX, moved: false, snap: cloneState() };
     try { el('scaleTrack').setPointerCapture(e.pointerId); } catch (_) {}
 });
 el('scaleTrack').addEventListener('pointermove', e => {
     if (!scaleGesture || scaleGesture.id !== e.pointerId) return;
     scaleGesture.lastX = e.clientX;
-    if (!scaleGesture.moved && Math.abs(e.clientX - scaleGesture.x) > 5) scaleGesture.moved = true;
+    if (!scaleGesture.moved && Math.abs(e.clientX - scaleGesture.x) > 5) { scaleGesture.moved = true; if (scaleGesture.snap) { pushHistory(scaleGesture.snap); scaleGesture.snap = null; } }
     if (scaleGesture.moved) setScaleFromX(e.clientX);
 });
 el('scaleTrack').addEventListener('pointerup', e => {
@@ -2507,17 +2706,16 @@ el('scaleTrack').addEventListener('keydown', e => {
     let next = S.overallScale;
     const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
     if (dir) {
-        e.preventDefault();
-        if (scaleMode === 'fine') next += dir * 0.001;
-        else next *= Math.pow(1.025, dir);
+        e.preventDefault(); pushHistory();
+        if (scaleMode === 'fine') next += dir * 0.001; else next *= Math.pow(1.025, dir);
         setOverallScale(next);
-    } else if (e.key === 'Home') { e.preventDefault(); setOverallScale(scaleMode === 'fine' ? scaleBounds().min : SCALE_MIN); }
-    else if (e.key === 'End') { e.preventDefault(); setOverallScale(scaleMode === 'fine' ? scaleBounds().max : SCALE_MAX); }
+    } else if (e.key === 'Home') { e.preventDefault(); pushHistory(); setOverallScale(scaleMode === 'fine' ? scaleBounds().min : SCALE_MIN); }
+    else if (e.key === 'End') { e.preventDefault(); pushHistory(); setOverallScale(scaleMode === 'fine' ? scaleBounds().max : SCALE_MAX); }
 });
 el('scaleMode').addEventListener('click', toggleScaleMode);
 el('scaleReadout').addEventListener('pointerup', () => {
     const now = performance.now();
-    if (now - scaleReadoutTap < 380) { scaleMode = 'coarse'; setOverallScale(1); scaleFineCenter = 1; syncScaleUI(); }
+    if (now - scaleReadoutTap < 380) { pushHistory(); scaleMode = 'coarse'; setOverallScale(1); scaleFineCenter = 1; syncScaleUI(); }
     scaleReadoutTap = now;
 });
 window.addEventListener('resize', syncScaleUI);
@@ -2543,6 +2741,7 @@ function syncUI() {
     for (const c of C_DEF) el('p_' + c[0]).value = S[c[0]];
     el('presetSel').value = presetName; el('hudPreset').textContent = presetName;
     el('imgMode').value = S.imgMode; el('imgEyes').value = String(S.imgEyes);
+    if (el('stagePreset')) el('stagePreset').value = S.stagePreset || 'studio';
     syncReferenceUI();
     if (el('hairStyle')) el('hairStyle').value = S.hairStyle || 'swept';
     if (el('faceMark')) el('faceMark').value = S.faceMark || 'none';
@@ -2565,31 +2764,64 @@ const FACE_PRESETS = {
 let applyingFacePreset = false;
 el('facePreset').addEventListener('change', e => {
     const preset = FACE_PRESETS[e.target.value]; if (!preset) return;
+    pushHistory();
     applyingFacePreset = true;
     for (const [key, value] of Object.entries(preset)) {
         S[key] = value;
         const def = P_DEF.find(p => p[2] === key);
         if (def) { el('p_' + key).value = value; el('v_' + key).textContent = fmt(def, value); }
     }
-    applyingFacePreset = false; rebuild(); saveSession();
+    applyingFacePreset = false; scheduleRebuild(); saveSession();
 });
-for (const p of P_DEF) el('p_' + p[2]).addEventListener('input', e => {
-    S[p[2]] = +e.target.value; el('v_' + p[2]).textContent = fmt(p, S[p[2]]);
-    if (p[0] === 'head' && !applyingFacePreset) el('facePreset').value = 'custom';
-    rebuild(); saveSession();
+for (const p of P_DEF) {
+    const inp = el('p_' + p[2]);
+    let snap = null;
+    inp.addEventListener('pointerdown', () => { snap = cloneState(); });
+    inp.addEventListener('input', e => {
+        if (snap) { pushHistory(snap); snap = null; }
+        S[p[2]] = +e.target.value; el('v_' + p[2]).textContent = fmt(p, S[p[2]]);
+        if (p[0] === 'head' && !applyingFacePreset) el('facePreset').value = 'custom';
+        scheduleRebuild(); saveSession();
+    });
+}
+// Double-tap any slider label to reset that single parameter to its P_DEF default
+let lastLblTap = { key: '', t: 0 };
+document.getElementById('panes').addEventListener('pointerup', e => {
+    const lbl = e.target.closest('label[data-reset-key]'); if (!lbl) return;
+    const key = lbl.dataset.resetKey, now = performance.now();
+    if (lastLblTap.key === key && now - lastLblTap.t < 380) {
+        const p = P_DEF.find(x => x[2] === key);
+        if (p) {
+            pushHistory();
+            S[key] = p[7];
+            el('p_' + key).value = p[7];
+            el('v_' + key).textContent = fmt(p, p[7]);
+            scheduleRebuild(); saveSession();
+            el('hudMsg').textContent = p[3].replace(' °','') + ' reset';
+        }
+        lastLblTap = { key: '', t: 0 };
+    } else {
+        lastLblTap = { key, t: now };
+    }
 });
-for (const c of C_DEF) el('p_' + c[0]).addEventListener('input', e => { S[c[0]] = e.target.value; if(c[0].startsWith('colCyber') && el('cyberCol_'+c[0])) el('cyberCol_'+c[0]).value=e.target.value; rebuild(); saveSession(); });
+for (const c of C_DEF) {
+    let snap = null;
+    el('p_' + c[0]).addEventListener('pointerdown', () => { snap = cloneState(); });
+    el('p_' + c[0]).addEventListener('input', e => {
+        if (snap) { pushHistory(snap); snap = null; }
+        S[c[0]] = e.target.value;
+        if (c[0].startsWith('colCyber') && el('cyberCol_' + c[0])) el('cyberCol_' + c[0]).value = e.target.value;
+        scheduleRebuild(); saveSession();
+    });
+}
 el('imgLoad').addEventListener('click', () => el('imgFile').click());
-// ── DEPTH SKIN wiring
 function skinUI() {
-    const on = skinActive();
     el('skOn').textContent = 'Depth skin: ' + (S.skinOn ? 'on' : 'off'); el('skOn').classList.toggle('on', !!S.skinOn);
     let t;
-    if (!DEP) t = 'No depth yet. In DEPTH_AI: load the character, Run AI depth, Send. Then tap Pull AI handoff here. The picture becomes your reference image too, so colours and depth line up.';
+    if (!DEP) t = 'No depth yet. In DEPTH_AI: load the character, Run AI depth, Send to TERRA_FORGE. Then tap Pull AI handoff here.';
     else if (!IMG_SOURCE || DEP.w !== IMG_SOURCE.w || DEP.h !== IMG_SOURCE.h) t = 'The depth belongs to a different picture than the one loaded. Pull the handoff again.';
     else if (!S.skinOn) t = 'Depth for ' + DEP.name + ' (' + DEP.w + '×' + DEP.h + ') is loaded but switched off.';
-    else t = 'Skin follows ' + DEP.name + ' (' + DEP.w + '×' + DEP.h + ')' + (SKIN_STAT ? ' · ' + SKIN_STAT.pushed + ' of ' + SKIN_STAT.verts + ' skin points pushed' : '') +
-        '. Mapping follows Transfer method (Reference tab): Fit body regions works with any pose; Project front surface needs the pose to match. For finer skin raise Skin detail, or Limb sides / Rings per limb.';
+    else t = 'Skin follows ' + DEP.name + ' (' + DEP.w + '×' + DEP.h + ')' + (SKIN_STAT ? ' · ' + SKIN_STAT.pushed + ' of ' + SKIN_STAT.verts + ' skin points pushed' : '') + '.';
     el('skinInfo').textContent = t;
 }
 const takeHandoff = (text, from) => {
@@ -2598,14 +2830,14 @@ const takeHandoff = (text, from) => {
 };
 el('skPull').addEventListener('click', () => {
     let t = null; try { t = localStorage.getItem(HKEY); } catch (_) {}
-    if (!t) { el('skinInfo').textContent = 'No handoff on this device yet. In DEPTH_AI tap Send (it feeds TERRA_FORGE and this tool), or copy the handoff JSON and use Handoff from Export box.'; return; }
+    if (!t) { el('skinInfo').textContent = 'No handoff on this device yet. In DEPTH_AI tap Send to TERRA_FORGE, or paste JSON into the Export box.'; return; }
     takeHandoff(t, 'Handoff');
 });
-el('skBox').addEventListener('click', () => { const t = el('exportBox').value.trim(); if (!t) { el('skinInfo').textContent = 'Paste the handoff JSON into the Export box first (Export tab).'; return; } takeHandoff(t, 'Export box'); });
+el('skBox').addEventListener('click', () => { const t = el('exportBox').value.trim(); if (!t) { el('skinInfo').textContent = 'Paste the handoff JSON into the Export box first.'; return; } takeHandoff(t, 'Export box'); });
 el('skFile').addEventListener('click', () => el('skPick').click());
 el('skPick').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => takeHandoff(String(rd.result), f.name); rd.readAsText(f); e.target.value = ''; });
-el('skOn').addEventListener('click', () => { S.skinOn = !S.skinOn; rebuild(); saveSession(); skinUI(); });
-for (const k of ['skinPush', 'skinMax', 'skinBack', 'skinBroad', 'skinSmooth', 'skinSubdiv']) el('p_' + k).addEventListener('input', () => setTimeout(skinUI, 0));
+el('skOn').addEventListener('click', () => { pushHistory(); S.skinOn = !S.skinOn; scheduleRebuild(); saveSession(); skinUI(); });
+for (const k of ['skinPush', 'skinMax', 'skinBack', 'skinBroad', 'skinSmooth', 'skinSubdiv', 'skinRelax', 'skinLimit']) el('p_' + k).addEventListener('input', () => setTimeout(skinUI, 0));
 
 el('imgFile').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -2618,15 +2850,15 @@ el('imgFile').addEventListener('change', e => {
     });
     rd.readAsDataURL(f); e.target.value = '';
 });
-el('imgMode').addEventListener('change', e => { S.imgMode = e.target.value; drawThumb(); rebuild(); saveSession(); });
-el('imgEyes').addEventListener('change', e => { S.imgEyes = +e.target.value; rebuild(); saveSession(); });
+el('imgMode').addEventListener('change', e => { pushHistory(); S.imgMode = e.target.value; drawThumb(); scheduleRebuild(); saveSession(); });
+el('imgEyes').addEventListener('change', e => { pushHistory(); S.imgEyes = +e.target.value; scheduleRebuild(); saveSession(); });
 el('imgPal').addEventListener('click', () => {
+    pushHistory();
     if (!paletteFromImage()) { el('imgInfo').textContent = 'Load an image first.'; return; }
     syncUI(); rebuild(); saveSession(); el('imgInfo').textContent = 'Palette written into the colour slots below — adjust any of them.';
 });
-el('p_imgBg').addEventListener('input', () => { imageMask(); drawThumb(); drawReferencePicker(); rebuild(); });
+el('p_imgBg').addEventListener('input', () => { imageMask(); drawThumb(); drawReferencePicker(); scheduleRebuild(); });
 
-// Touch-first crop selector. Coordinates are converted from the displayed canvas back to source pixels.
 const refPicker = el('refPicker');
 refPicker.addEventListener('pointerdown', e => {
     if (!IMG_SOURCE) return;
@@ -2669,15 +2901,15 @@ const TECHWEAR_BASELINE = {
     cyberPanelScale:.78, cyberAsymmetry:.035, cyberHardwareScale:.62
 };
 function applyPreset(name) {
+    pushHistory();
     const keep = {};
     if(name==='techwear') {
-        // Keep editable palette choices, but give this body its own clean, restrained starter outfit.
         for (const k of CYBER_COLOR_KEYS) keep[k]=S[k];
-        for (const k of ['imgMode', 'imgEyes', 'refVisible', 'refOpacity', 'refScale', 'refX', 'refY', 'hat', 'hoodie', 'mask', 'hairStyle', 'colHat', 'colHood', 'colMask', 'colHair', 'colLips', 'colMark', 'faceMark', 'accessories', 'accSeq']) keep[k] = S[k];
+        for (const k of ['imgMode', 'imgEyes', 'refVisible', 'refOpacity', 'refScale', 'refX', 'refY', 'hat', 'hoodie', 'mask', 'hairStyle', 'colHat', 'colHood', 'colMask', 'colHair', 'colLips', 'colMark', 'faceMark', 'accessories', 'accSeq', 'stagePreset']) keep[k] = S[k];
         defaults(); Object.assign(S, PRESETS[name] || {}, TECHWEAR_BASELINE); Object.assign(S, keep);
     } else {
         for (const k of Object.keys(S)) if (k.startsWith('cyber') || k.startsWith('colCyber')) keep[k]=S[k];
-        for (const k of ['imgMode', 'imgEyes', 'refVisible', 'refOpacity', 'refScale', 'refX', 'refY', 'hat', 'hoodie', 'mask', 'hairStyle', 'colHat', 'colHood', 'colMask', 'colHair', 'colLips', 'colMark', 'faceMark', 'accessories', 'accSeq']) keep[k] = S[k];
+        for (const k of ['imgMode', 'imgEyes', 'refVisible', 'refOpacity', 'refScale', 'refX', 'refY', 'hat', 'hoodie', 'mask', 'hairStyle', 'colHat', 'colHood', 'colMask', 'colHair', 'colLips', 'colMark', 'faceMark', 'accessories', 'accSeq', 'stagePreset']) keep[k] = S[k];
         defaults(); Object.assign(S, PRESETS[name] || {}); Object.assign(S, keep);
     }
     presetName = name;
@@ -2685,7 +2917,20 @@ function applyPreset(name) {
 }
 el('presetSel').addEventListener('change', e => applyPreset(e.target.value));
 
-// sets
+// Per-tab reset
+el('bResetTab').addEventListener('click', () => {
+    pushHistory();
+    let changed = false;
+    for (const p of P_DEF) if (p[0] === activeTab) { S[p[2]] = p[7]; changed = true; }
+    if (activeTab === 'hair') { S.hairStyle = 'swept'; S.colHair = '#29252a'; changed = true; }
+    if (activeTab === 'head') { S.faceMark = 'none'; S.colMark = '#8f5557'; S.colLips = '#8f5557'; changed = true; }
+    if (activeTab === 'gear') { S.hat = 'none'; S.hoodie = 'none'; S.mask = 'none'; S.colHat = '#2e3440'; S.colHood = '#5b6b5a'; S.colMask = '#e8e4d8'; changed = true; }
+    if (activeTab === 'cyberwear') { setCyberRecipe('clear'); changed = true; }
+    if (activeTab === 'accessories') { S.accessories = []; selectedAccessoryId = null; changed = true; }
+    if (activeTab === 'look') { for (const c of C_DEF) if (!c[0].startsWith('colCyber')) S[c[0]] = c[2]; applyStagePreset('studio'); changed = true; }
+    if (changed) { syncUI(); rebuild(); saveSession(); el('hudMsg').textContent = 'reset ' + activeTab; }
+});
+
 const SETS_KEY = 'body_forge_sets';
 let sets = {};
 try { sets = JSON.parse(localStorage.getItem(SETS_KEY) || '{}') || {}; } catch (_) { sets = {}; }
@@ -2700,7 +2945,8 @@ el('setSave').addEventListener('click', () => {
 });
 el('setLoad').addEventListener('click', () => {
     const s = sets[el('setList').value]; if (!s) return;
-    defaults(); Object.assign(S, s.S); S.accessories = Array.isArray(S.accessories) ? S.accessories : []; S.accSeq = Math.max(Number(S.accSeq)||0, ...S.accessories.map(a=>Number(a.id)||0)); presetName = s.preset || 'humanoid'; syncUI(); rebuild(); frameModel(); saveSession(); el('setInfo').textContent = 'Loaded “' + el('setList').value + '”.';
+    pushHistory();
+    defaults(); Object.assign(S, s.S); S.accessories = Array.isArray(S.accessories) ? S.accessories : []; S.accSeq = Math.max(Number(S.accSeq)||0, ...S.accessories.map(a=>Number(a.id)||0)); presetName = s.preset || 'humanoid'; applyStagePreset(S.stagePreset || 'studio'); syncUI(); rebuild(); frameModel(); saveSession(); el('setInfo').textContent = 'Loaded “' + el('setList').value + '”.';
 });
 let delArm = 0;
 el('setDel').addEventListener('click', () => {
@@ -2710,11 +2956,8 @@ el('setDel').addEventListener('click', () => {
 });
 el('setReset').addEventListener('click', () => applyPreset(presetName));
 
-
 // ═══════════════════════════════════════════════════════════════
-// RIG + ANIMATION — skin the generated body to a real skeleton, play clips, export them
-// Rotations are degrees, local to each bone, applied about the bone's rest-pose pivot as Ry·Rz·Rx.
-// For a limb that hangs down, +rx swings it BACK, −rx swings it FORWARD; +rz on the right side lifts it out and up.
+// RIG + ANIMATION
 // ═══════════════════════════════════════════════════════════════
 const BONE_NAMES = ['hips','chest','head','armR1','armR2','armL1','armL2','legR1','legR2','legL1','legL2','tail1','tail2','tail3'];
 const BONE_PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 0, 11, 12];
@@ -2739,7 +2982,7 @@ function buildRig() {
         const part = PART[t], i0 = t * 9;
         const c = [(POS[i0] + POS[i0+3] + POS[i0+6]) / 3, (POS[i0+1] + POS[i0+4] + POS[i0+7]) / 3, (POS[i0+2] + POS[i0+5] + POS[i0+8]) / 3];
         const side = c[0] >= 0 ? 'R' : 'L';
-        let zone = null;                                      // [kind, arg]
+        let zone = null;
         if (part === 'torso') zone = ['spine'];
         else if (part === 'neck') zone = ['neck'];
         else if (part === 'arm' || part === 'hand') zone = ['arm', side];
@@ -2747,26 +2990,23 @@ function buildRig() {
         else if (part === 'tail') zone = K ? ['tail'] : ['rigid', 0];
         else if (typeof part === 'string' && part.startsWith('acc:')) { const b = ACC_BONE[anchorOf[part]]; zone = ['rigid', b === undefined ? 2 : b]; }
         else if (typeof part === 'string' && part.startsWith('cyber:')) {
-            // Cyberwear is not a rigid accessory. Assign every garment region to the
-            // same animated bones as the body underneath it, so sleeves bend at elbows,
-            // trousers bend at knees, and the torso shell follows the hips/chest chain.
             const kind = part.slice(6);
-            if (kind === 'hood' || kind === 'gaiter') zone = ['rigid', 2];                    // follows the head
-            else if (kind === 'collar') zone = ['neck'];                 // blends chest → head
+            if (kind === 'hood' || kind === 'gaiter') zone = ['rigid', 2];
+            else if (kind === 'collar') zone = ['neck'];
             else if (kind === 'sleeve' || kind === 'shoulder' || kind === 'cuff' || kind === 'strap-arm') {
                 let best = Infinity, sd = 'R';
                 for (const s2 of ['R', 'L']) {
                     const d = Math.min(dSeg(c, ar[s2].j, ar[s2].e), dSeg(c, ar[s2].e, ar[s2].w));
                     if (d < best) { best = d; sd = s2; }
                 }
-                zone = ['arm', sd];                                    // upper arm → forearm, blended at elbow
+                zone = ['arm', sd];
             } else if (kind === 'pants' || kind === 'cargo' || kind === 'cargo-detail' || kind === 'knee' || kind === 'shin') {
                 const dr = Math.min(dSeg(c, lg.R.h, lg.R.k), dSeg(c, lg.R.k, lg.R.an));
                 const dl = Math.min(dSeg(c, lg.L.h, lg.L.k), dSeg(c, lg.L.k, lg.L.an));
-                zone = ['leg', dr <= dl ? 'R' : 'L'];                    // thigh → shin, blended at knee
-            } else zone = ['spine'];                                    // jacket, vest, webbing, panels, zipper, buckles
+                zone = ['leg', dr <= dl ? 'R' : 'L'];
+            } else zone = ['spine'];
         }
-        else if (part === 'hood') {                           // hoodie: body, sleeves and hood share one part name, so decide by position
+        else if (part === 'hood') {
             if (c[1] > nk[0][1] + (nk[1][1] - nk[0][1]) * .6) zone = ['rigid', 2];
             else {
                 let dA = Infinity, sd = 'R';
@@ -2774,7 +3014,7 @@ function buildRig() {
                 let dT = Infinity; for (let q = 0; q < 3; q++) dT = Math.min(dT, dSeg(c, sp[q], sp[q+1]));
                 zone = dA < dT * .8 ? ['arm', sd] : ['spine'];
             }
-        } else zone = c[1] >= nk[0][1] ? ['rigid', 2] : ['rigid', 1];      // face, hair, hats, masks ride the head
+        } else zone = c[1] >= nk[0][1] ? ['rigid', 2] : ['rigid', 1];
         for (let v = 0; v < 3; v++) {
             const k = t * 3 + v, p = [POS[i0 + v*3], POS[i0 + v*3 + 1], POS[i0 + v*3 + 2]];
             let a = 0, b = 0, w = 0;
@@ -2802,20 +3042,18 @@ function buildRig() {
     return RIGDATA;
 }
 
-// ── tiny affine math: 3x4 row-major [r00 r01 r02 tx, r10 …] ──
-const mIdent = () => [1,0,0,0, 0,1,0,0, 0,0,1,0];
 function mMul(a, b) {
     const o = new Array(12);
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r*4 + c] = a[r*4]*b[c] + a[r*4+1]*b[4+c] + a[r*4+2]*b[8+c];
     for (let r = 0; r < 3; r++) o[r*4 + 3] = a[r*4]*b[3] + a[r*4+1]*b[7] + a[r*4+2]*b[11] + a[r*4+3];
     return o;
 }
-function mEuler(rx, ry, rz) {                                  // Ry · Rz · Rx (same order the ODM monkey rig uses)
+function mEuler(rx, ry, rz) {
     const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
     const X = [1,0,0,0, 0,cx,-sx,0, 0,sx,cx,0], Y = [cy,0,sy,0, 0,1,0,0, -sy,0,cy,0], Z = [cz,-sz,0,0, sz,cz,0,0, 0,0,1,0];
     return mMul(mMul(Y, Z), X);
 }
-function mPivot(p, e, off) {                                   // T(p)·R·T(−p), plus an optional translation
+function mPivot(p, e, off) {
     const R = mEuler(e[0] * Math.PI / 180, e[1] * Math.PI / 180, e[2] * Math.PI / 180);
     for (let r = 0; r < 3; r++) R[r*4 + 3] = p[r] - (R[r*4]*p[0] + R[r*4+1]*p[1] + R[r*4+2]*p[2]) + (off ? off[r] : 0);
     return R;
@@ -2838,7 +3076,6 @@ function skinInto(rig, W, out) {
     }
 }
 
-// ── clips: f(phase 0‥1, bodyHeight) → { root:[x,y,z], boneName:[rx,ry,rz] } ──
 const TAU = Math.PI * 2, sn = Math.sin, cs = Math.cos, mx0 = x => Math.max(0, x);
 const bump = (u, c, w) => mx0(1 - ((u - c) / w) ** 2);
 const CLIPS = {
@@ -2875,13 +3112,12 @@ const CLIPS = {
             legR1: [-8 - 8 * s, 0, 0], legL1: [-8 + 8 * s, 0, 0], legR2: [14 + 14 * cs(2 * a), 0, 0], legL2: [14 - 14 * cs(2 * a), 0, 0],
             tail1: [0, 18 * s, 0], tail2: [0, 24 * sn(a - .7), 0], tail3: [0, 26 * sn(a - 1.4), 0] }; } }
 };
-function poseAt(rig, clip, ph) {                               // → { rot:[[rx,ry,rz]…], root:[x,y,z] }
+function poseAt(rig, clip, ph) {
     const o = clip.f(ph - Math.floor(ph), rig.H), rot = [];
     for (let b = 0; b < rig.nb; b++) rot.push(o[BONE_NAMES[b]] || [0, 0, 0]);
     return { rot, root: o.root || [0, 0, 0] };
 }
 
-// ── live playback ──
 const ANIM = { clip: 'none', on: false, t0: 0, speed: 1, wasBones: false, normalNext:0 };
 function ensureRig() { if (rigDirty || !RIGDATA) buildRig(); return RIGDATA; }
 function restPose() {
@@ -2902,8 +3138,6 @@ function animTick(now) {
     if (attr.array.length !== rig.base.length) return;
     skinInto(rig, worldMats(rig, ps.rot, ps.root), attr.array);
     attr.needsUpdate = true;
-    // The preview is a deformed surface. Refresh normals at 30 Hz rather than
-    // every display frame; this keeps lighting current without wasting phone GPU/CPU.
     if(now >= ANIM.normalNext){ body.geometry.computeVertexNormals(); ANIM.normalNext = now + 33; }
     needs = true;
 }
@@ -2915,9 +3149,9 @@ function animSet(name) {
     if (!ensureRig()) { el('anInfo').textContent = 'Could not build a skeleton for this body.'; return; }
     if (!ANIM.on) { ANIM.wasBones = bones.visible; bones.visible = false; }
     ANIM.clip = name; ANIM.on = true; ANIM.t0 = performance.now();
+    wakeLoop();
 }
 
-// ── export: welded, flat, short numbers. Loads in ODM_MONKEY (flat vertices / faces / colors) and anything that reads body_forge_mesh ──
 const c2 = x => Math.round(Math.max(0, Math.min(1, x)) * 100) / 100;
 function weldMesh(rig) {
     const n = POS.length / 3, sc = S.overallScale || 1, map = new Map();
@@ -2934,7 +3168,7 @@ function weldMesh(rig) {
     }
     return { indexed: { V, C, SA, SB, SW, F }, flat: { V: fV, C: fC, SA: fA, SB: fB, SW: fW, F: null }, count: n };
 }
-function pickWeld(rig) {                                        // whichever of indexed / un-indexed serialises smaller
+function pickWeld(rig) {
     const w = weldMesh(rig), size = m => JSON.stringify([m.V, m.C, rig ? [m.SA, m.SB, m.SW] : 0, m.F || 0]).length;
     return size(w.indexed) < size(w.flat) ? w.indexed : w.flat;
 }
@@ -2959,16 +3193,14 @@ function charJSON() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// EXPORT — clipboard plus a selectable box (downloads don't work in Koder)
+// EXPORT (GLB binary, JSON, OBJ, Settings)
 // ═══════════════════════════════════════════════════════════════
 const r4 = x => Math.round(x * 10000) / 10000, r3 = x => Math.round(x * 1000) / 1000;
-// colours leave clamped to 0–1: ODM_MONKEY reads ANY value above 1 as 0–255 data and divides the whole model by 255 (black monkey)
-const c3 = x => r3(Math.max(0, Math.min(1, x)));
 function meshJSON(rig) {
     const sc = S.overallScale || 1, m = pickWeld(rig || null);
     const o = { format: 'body_forge_mesh', version: 2, up: 'y', facing: '+z', preset: presetName,
         hand: [r3(HAND[0] * sc), r3(HAND[1] * sc), r3(HAND[2] * sc)], vertices: m.V, colors: m.C };
-    if (m.F) o.faces = m.F;                                    // omitted when un-indexed: every 3 vertices are one triangle
+    if (m.F) o.faces = m.F;
     o.params = S;
     if (rig) {
         const P = rig.piv.map(q => [r3(q[0] * sc), r3(q[1] * sc), r3(q[2] * sc)]);
@@ -2985,6 +3217,65 @@ function meshOBJ() {
     for (let t = 0; t < nT; t++) { const a = m.F ? m.F[t*3] : t*3, b = m.F ? m.F[t*3+1] : t*3+1, c = m.F ? m.F[t*3+2] : t*3+2; L.push('f ' + (a+1) + ' ' + (b+1) + ' ' + (c+1)); }
     return L.join('\n') + '\n';
 }
+function meshGLB() {
+    const sc = S.overallScale || 1, posAttr = body.geometry.attributes.position.array;
+    const nrmAttr = body.geometry.attributes.normal.array, colAttr = body.geometry.attributes.color.array;
+    const count = posAttr.length / 3;
+    const posF = new Float32Array(count * 3), nrmF = new Float32Array(count * 3), colF = new Float32Array(count * 3);
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < count; i++) {
+        const k = i * 3;
+        const x = posAttr[k] * sc, y = posAttr[k+1] * sc, z = posAttr[k+2] * sc;
+        posF[k] = x; posF[k+1] = y; posF[k+2] = z;
+        if (x < min[0]) min[0] = x; if (y < min[1]) min[1] = y; if (z < min[2]) min[2] = z;
+        if (x > max[0]) max[0] = x; if (y > max[1]) max[1] = y; if (z > max[2]) max[2] = z;
+        nrmF[k] = nrmAttr[k]; nrmF[k+1] = nrmAttr[k+1]; nrmF[k+2] = nrmAttr[k+2];
+        // Convert sRGB vertex color to linear for glTF 2.0 COLOR_0
+        for (let c = 0; c < 3; c++) {
+            const v = clamp(colAttr[k+c], 0, 1);
+            colF[k+c] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        }
+    }
+    const byteLen = count * 12;
+    const binLen = byteLen * 3;
+    const gltf = {
+        asset: { version: '2.0', generator: 'BODY FORGE b12' },
+        scene: 0,
+        scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0, name: 'bodyforge_' + presetName }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 }, material: 0 }] }],
+        materials: [{ pbrMetallicRoughness: { baseColorFactor: [1,1,1,1], metallicFactor: 0, roughnessFactor: 0.82 } }],
+        buffers: [{ byteLength: binLen }],
+        bufferViews: [
+            { buffer: 0, byteOffset: 0, byteLength: byteLen, target: 34962 },
+            { buffer: 0, byteOffset: byteLen, byteLength: byteLen, target: 34962 },
+            { buffer: 0, byteOffset: byteLen * 2, byteLength: byteLen, target: 34962 }
+        ],
+        accessors: [
+            { bufferView: 0, componentType: 5126, count, type: 'VEC3', min, max },
+            { bufferView: 1, componentType: 5126, count, type: 'VEC3' },
+            { bufferView: 2, componentType: 5126, count, type: 'VEC3' }
+        ]
+    };
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(gltf));
+    const jsonPad = (4 - (jsonBytes.length % 4)) % 4;
+    const jsonChunkLen = jsonBytes.length + jsonPad;
+    const binPad = (4 - (binLen % 4)) % 4;
+    const binChunkLen = binLen + binPad;
+    const totalLen = 12 + 8 + jsonChunkLen + 8 + binChunkLen;
+    const out = new ArrayBuffer(totalLen), dv = new DataView(out), u8 = new Uint8Array(out);
+    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, totalLen, true);
+    dv.setUint32(12, jsonChunkLen, true); dv.setUint32(16, 0x4E4F534A, true);
+    u8.set(jsonBytes, 20);
+    for (let i = 0; i < jsonPad; i++) u8[20 + jsonBytes.length + i] = 0x20;
+    const binHdr = 20 + jsonChunkLen;
+    dv.setUint32(binHdr, binChunkLen, true); dv.setUint32(binHdr + 4, 0x004E4942, true);
+    let off = binHdr + 8;
+    u8.set(new Uint8Array(posF.buffer), off); off += byteLen;
+    u8.set(new Uint8Array(nrmF.buffer), off); off += byteLen;
+    u8.set(new Uint8Array(colF.buffer), off);
+    return u8;
+}
 function deliver(text, what) {
     const box = el('exportBox'); box.value = text.length > 30000 ? text.slice(0, 30000) + '\n… preview only (' + (text.length / 1048576).toFixed(1) + ' MB total) — the copy button copies everything' : text;
     const done = () => { el('xInfo').textContent = what + ' copied (' + (text.length / 1024).toFixed(0) + ' kb). It is also in the box.'; el('hudMsg').textContent = what + ' copied'; };
@@ -2995,22 +3286,13 @@ function deliver(text, what) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
 }
 el('xJson').addEventListener('click', () => deliver(meshJSON(), 'mesh JSON'));
-el('xSend').addEventListener('click', async () => {
-    let text, kind = 'animated';
-    try { text = charJSON(); } catch (_) { text = meshJSON(); kind = 'mesh only'; }
-    try {
-        await window.ODM_HANDOFF.put('body', { text, name: presetName, kind, at: Date.now(), from: 'BODY_FORGE' });
-        el('xInfo').textContent = 'Sent to the game (' + (text.length / 1024).toFixed(0) + ' kb, ' + kind + '). In the game: world forge → models → monkey ← body forge, or you ← body forge.';
-        el('hudMsg').textContent = 'sent to game';
-    } catch (e) { el('xInfo').textContent = 'Could not send (' + (e && e.message || e) + '). Use Save animated character file instead.'; }
-});
 el('bCopy').addEventListener('click', () => deliver(meshJSON(), 'mesh JSON'));
 el('xObj').addEventListener('click', () => deliver(meshOBJ(), 'OBJ'));
 el('xParams').addEventListener('click', () => deliver(JSON.stringify({ format: 'body_forge_settings', preset: presetName, S }), 'settings'));
-// ── file save: share sheet (Save to Files) first, download link second ──
-async function saveFile(text, name, type, what) {
-    const blob = new Blob([text], { type });
-    const kb = (text.length / 1024).toFixed(0) + ' kb';
+async function saveFile(data, name, type, what) {
+    const blob = new Blob([data], { type });
+    const size = data.byteLength !== undefined ? data.byteLength : data.length;
+    const kb = (size / 1024).toFixed(0) + ' kb';
     try {
         const f = new File([blob], name, { type });
         if (navigator.canShare && navigator.canShare({ files: [f] })) {
@@ -3025,6 +3307,7 @@ async function saveFile(text, name, type, what) {
     } catch (_) { el('xInfo').textContent = 'Could not save a file here — use the Copy button.'; }
 }
 const fstamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()); };
+el('fGlb').addEventListener('click', () => saveFile(meshGLB(), 'bodyforge_' + presetName + '_' + fstamp() + '.glb', 'model/gltf-binary', 'GLB'));
 el('fJson').addEventListener('click', () => saveFile(meshJSON(), 'bodyforge_' + presetName + '_' + fstamp() + '.json', 'application/json', 'Mesh JSON'));
 el('fObj').addEventListener('click', () => saveFile(meshOBJ(), 'bodyforge_' + presetName + '_' + fstamp() + '.obj', 'text/plain', 'OBJ'));
 el('fParams').addEventListener('click', () => saveFile(JSON.stringify({ format: 'body_forge_settings', preset: presetName, S }), 'bodyforge_settings_' + presetName + '_' + fstamp() + '.json', 'application/json', 'Settings'));
@@ -3037,7 +3320,7 @@ panes.anim.insertAdjacentHTML('beforeend', `
     <button type="button" class="b g" id="anCopy">Copy animated JSON</button>`);
 el('anClip').addEventListener('change', () => { animSet(el('anClip').value); el('hudMsg').textContent = el('anClip').value === 'none' ? 'rest pose' : CLIPS[el('anClip').value].label.toLowerCase() + ' playing'; });
 el('anSpeed').addEventListener('input', () => { const v = +el('anSpeed').value, now = performance.now(), clip = CLIPS[ANIM.clip];
-    if (ANIM.on && clip) { const ph = (now - ANIM.t0) / 1000 * ANIM.speed / clip.dur; ANIM.t0 = now - ph * clip.dur * 1000 / v; }   // keep the phase, change only the rate
+    if (ANIM.on && clip) { const ph = (now - ANIM.t0) / 1000 * ANIM.speed / clip.dur; ANIM.t0 = now - ph * clip.dur * 1000 / v; }
     ANIM.speed = v; el('v_anSpeed').textContent = v.toFixed(2) + '×'; });
 el('anSave').addEventListener('click', () => { try { saveFile(charJSON(), 'bodyforge_' + presetName + '_animated_' + fstamp() + '.json', 'application/json', 'Animated character'); } catch (e) { el('anInfo').textContent = 'Could not export: ' + e.message; } });
 el('anCopy').addEventListener('click', () => { try { deliver(charJSON(), 'animated character JSON'); } catch (e) { el('anInfo').textContent = 'Could not export: ' + e.message; } });
@@ -3049,26 +3332,26 @@ el('fPick').addEventListener('change', async () => {
 function applySettingsData(d) {
     const src = d.format === 'body_forge_mesh' ? d.params : d.S;
     if (!src) throw new Error('no settings in that text');
+    pushHistory();
     defaults();
     for (const k in src) if (k in S) S[k] = src[k];
     S.accessories = Array.isArray(S.accessories) ? S.accessories : [];
     S.accSeq = Math.max(Number(S.accSeq)||0, ...S.accessories.map(a=>Number(a.id)||0));
-    presetName = d.preset || presetName; syncUI(); rebuild(); frameModel(); saveSession();
+    presetName = d.preset || presetName; applyStagePreset(S.stagePreset || 'studio'); syncUI(); rebuild(); frameModel(); saveSession();
     el('xInfo').textContent = 'Settings loaded.';
 }
 el('xImport').addEventListener('click', () => {
-    try {
-        applySettingsData(JSON.parse(el('exportBox').value));
-    } catch (e) { el('xInfo').textContent = 'Could not read settings from the box: ' + e.message; }
+    try { applySettingsData(JSON.parse(el('exportBox').value)); }
+    catch (e) { el('xInfo').textContent = 'Could not read settings from the box: ' + e.message; }
 });
-// RESET — back to a blank canvas: default body, no accessories, no image, no animation, fresh camera.
-// Saved bodies (the "sets" list) are left alone. Two taps, like Delete, so a stray touch can't wipe your work.
+
 let resetArm = 0, resetTimer = null;
 function resetAll() {
+    pushHistory();
     animSet('none'); el('anClip').value = 'none';
-    defaults(); presetName = 'humanoid';
+    defaults(); presetName = 'humanoid'; applyStagePreset('studio');
     IMG = null; IMG_SOURCE = null; REF_SELECT = null; REF_VIEW = null; REF_DRAG = null; clearDepth(); CROP_R = null;
-    try { localStorage.removeItem('body_forge_image'); localStorage.removeItem('body_forge_image_source'); localStorage.removeItem('body_forge_crop_rect'); } catch (_) {}
+    blobDel('body_forge_image'); blobDel('body_forge_image_source'); blobDel('body_forge_crop_rect');
     if (refMesh) { refMesh.visible = false; refMesh.userData.image = null; refMesh.userData.maskVersion = -1; if (refMaterial.map) { refMaterial.map.dispose(); refMaterial.map = null; refMaterial.needsUpdate = true; } }
     selectedAccessoryId = null;
     S.imgMode = 'off';
@@ -3090,9 +3373,9 @@ el('bReset').addEventListener('click', () => {
 });
 el('bFace').addEventListener('click', () => { LOOK.mode = LOOK_MODES[(LOOK_MODES.indexOf(LOOK.mode) + 1) % LOOK_MODES.length]; lookSync(); ask(); });
 lookSync();
-// scene strip
 el('bSnap').addEventListener('click', () => { placeCamera(); renderer.render(scene, camera); el('snapImg').src = canvas.toDataURL('image/png'); el('snapSheet').classList.add('on'); });
 el('snapSheet').addEventListener('click', e => { if (e.target !== el('snapImg')) el('snapSheet').classList.remove('on'); });
+el('bSpin').addEventListener('click', () => { turntableOn = !turntableOn; el('bSpin').classList.toggle('on', turntableOn); if (turntableOn) wakeLoop(); });
 el('bWire').addEventListener('click', () => { wire.visible = !wire.visible; el('bWire').classList.toggle('on', wire.visible); ask(); });
 el('bBones').addEventListener('click', () => { bones.visible = !bones.visible; el('bBones').classList.toggle('on', bones.visible); ask(); });
 el('bFront').addEventListener('click', () => { cam.yaw = 0; cam.pitch = 0.05; ask(); });
@@ -3100,18 +3383,18 @@ el('bSide').addEventListener('click', () => { cam.yaw = Math.abs(cam.yaw - Math.
 el('bView').addEventListener('click', () => { cam.yaw = 0.65; cam.pitch = 0.18; frameModel(); ask(); });
 el('deckToggle').addEventListener('click', () => { el('deck').classList.toggle('collapsed'); el('deckToggle').classList.toggle('collapsed'); });
 
-// start
-(function start() {
+(async function start() {
     try {
         const d = JSON.parse(localStorage.getItem('body_forge_session') || 'null');
         if (d && d.S) { defaults(); for (const k in d.S) if (k in S) S[k] = d.S[k]; presetName = d.preset || 'humanoid'; }
     } catch (_) {}
-    restoreDepth();
-    listSets(); syncUI(); rebuild(); frameModel(); resize(); drawThumb(); drawReferencePicker(); skinUI(); loop();
+    applyStagePreset(S.stagePreset || 'studio');
+    await restoreDepth();
+    listSets(); syncUI(); syncUndoUI(); rebuild(); frameModel(); resize(); drawThumb(); drawReferencePicker(); skinUI(); ask();
     try {
-        const active = localStorage.getItem('body_forge_image');
-        const source = localStorage.getItem('body_forge_image_source') || active;
-        let savedCrop = null; try { savedCrop = JSON.parse(localStorage.getItem('body_forge_crop_rect') || 'null'); } catch (_) {}
+        const active = await blobGet('body_forge_image');
+        const source = (await blobGet('body_forge_image_source')) || active;
+        let savedCrop = null; try { const cr = await blobGet('body_forge_crop_rect'); savedCrop = cr ? (typeof cr === 'string' ? JSON.parse(cr) : cr) : null; } catch (_) {}
         if (source) loadImageURL(source, () => {
             const original = IMG_SOURCE;
             REF_SELECT = savedCrop || fullReferenceSelection();
