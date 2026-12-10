@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="https://floptopbop.github.io/-sumiarm-/trail.js" defer></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no">
+<title>ODM WORLD · HUB</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ODM World">
+<meta property="og:title" content="ODM World">
+<meta property="og:description" content="A creature world that keeps living whether you watch or not, and the three forges that build it.">
+<meta property="og:image" content="https://floptopbop.github.io/ODM-Monk/preview.png">
+<meta name="theme-color" content="#0b0c0f">
+<style>
+@font-face { font-family:'Share Tech Mono'; src:url('share-tech-mono.woff2') format('woff2'); font-display:swap; }
+:root { --bg:#0b0c0f; --panel:#15171b; --line:#2a2d33; --text:#AEB6BE; --hi:#EEF0F2; --muted:#8C9AA6; --seal:#7C0A21; --gold:#C9A455; --sage:#7E9A86; }
+* { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+html,body { background:var(--bg); color:var(--text); font-family:'Share Tech Mono',ui-monospace,Menlo,monospace; font-size:12px; line-height:1.6; }
+body { padding:calc(env(safe-area-inset-top,0px) + 22px) 18px calc(env(safe-area-inset-bottom,0px) + 26px); }
+main { max-width:560px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+/* the front: your icon, the name, the big way in */
+.hero { display:flex; align-items:center; gap:14px; }
+.hero img { width:64px; height:64px; border-radius:14px; border:1px solid var(--line); flex:none; }
+.hero h1 { color:var(--hi); font-size:19px; font-weight:normal; letter-spacing:3px; line-height:1.2; }
+.hero p { color:var(--muted); font-size:11px; letter-spacing:1px; margin-top:4px; }
+.hero .deco { margin-left:auto; color:var(--seal); font-size:30px; }
+.hero .ver { display:block; color:var(--muted); font-size:9.5px; letter-spacing:1px; margin-top:2px; opacity:.75; }
+.lede { color:var(--muted); }
+a.play { display:flex; align-items:center; justify-content:space-between; text-decoration:none; background:var(--seal); color:var(--hi); border-radius:10px; padding:18px; letter-spacing:3px; font-size:16px; }
+a.play span { font-size:22px; opacity:.75; }
+a.play:active { filter:brightness(1.25); }
+/* the tools */
+.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 15px; display:flex; flex-direction:column; gap:8px; }
+.card.main { border-color:rgba(201,164,85,.35); }
+.top { display:flex; align-items:center; gap:10px; }
+.top .k { color:var(--seal); font-size:20px; width:24px; text-align:center; }
+.top h2 { font-weight:normal; font-size:13px; letter-spacing:2px; color:var(--hi); }
+.top .v { color:var(--muted); font-size:10px; }
+.chip { margin-left:auto; font-size:9.5px; letter-spacing:.5px; padding:2px 7px; border:1px solid var(--line); border-radius:4px; color:var(--sage); white-space:nowrap; }
+.chip.net { color:var(--gold); }
+.card p { font-size:11.5px; }
+.start { color:var(--muted); }
+.start b { font-weight:normal; color:var(--text); }
+.go { align-self:stretch; text-align:center; color:var(--hi); text-decoration:none; border:1px solid var(--seal); border-radius:8px; padding:10px 12px; letter-spacing:2px; font-size:11px; margin-top:2px; }
+.go:active { background:rgba(124,10,33,.45); }
+/* the reference sections */
+.sec { display:flex; align-items:baseline; gap:8px; font-size:10px; letter-spacing:3px; color:var(--muted); border-bottom:1px dashed var(--line); padding:8px 0 6px; }
+.sec i { font-style:normal; color:var(--seal); letter-spacing:0; font-size:14px; }
+.flow { display:flex; flex-direction:column; gap:7px; }
+.flow div { background:var(--panel); border:1px solid var(--line); padding:9px 11px; border-radius:8px; color:var(--hi); }
+.flow .arrow { color:var(--seal); }
+.flow .how { display:block; color:var(--muted); font-size:10.5px; margin-top:3px; }
+table { width:100%; border-collapse:collapse; }
+td { padding:8px 6px 8px 0; vertical-align:top; border-bottom:1px solid var(--line); font-size:11px; }
+td:first-child { color:var(--hi); white-space:nowrap; padding-right:12px; }
+td span { color:var(--muted); display:block; margin-top:2px; }
+.note { color:var(--muted); font-size:10.5px; }
+#offline { display:flex; align-items:center; gap:9px; background:var(--panel); border:1px solid var(--line); padding:10px 12px; border-radius:8px; font-size:11px; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+#offline.ok .dot { background:var(--sage); }
+#offline.wait .dot { background:var(--gold); }
+.log { list-style:none; display:flex; flex-direction:column; gap:6px; }
+.log li { color:var(--muted); font-size:10.5px; padding-left:12px; position:relative; }
+.log li::before { content:'·'; position:absolute; left:0; color:var(--seal); }
+footer { color:var(--muted); font-size:10px; letter-spacing:1px; text-align:center; opacity:.7; margin-top:6px; }
+</style>
+<script>if('serviceWorker' in navigator && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <img src="icon-192.png" alt="">
+    <div><h1>ODM WORLD</h1><p>rope · blade · a monkey who remembers</p><span class="ver">hub · 2026.11.27</span></div>
+    <div class="deco">世</div>
+  </header>
+  <p class="lede">A creature world that keeps living whether you watch or not, and the three forges that build its bodies and its ground.</p>
+
+  <a class="play" href="game.html">PLAY <span>→</span></a>
+
+  <section class="card main">
+    <div class="top"><span class="k">猿</span><h2>EMU MONKEY LIFE</h2><span class="chip">works offline</span></div>
+    <p>A monkey ally with moods, emu flocks with breeds and quirks, roamers, lurkers and colossals that notice each other more than they notice you. Grapple and swing, ride emus, throw bananas, draw signs he learns from and answers in his own. Six lands, each with its own creatures and colours; shrines and a secret night rite; creatures that grow old, are mourned, and are replaced; emu abilities that breed and spread. Your arms, rope and shadow in first person.</p>
+    <p class="start"><b>Getting started:</b> your first visit opens with a short scene, then you pick a character, a companion and a world. The controls card follows; reopen it any time from the <b>≡</b> tab → <b>? guide</b>. The <b>world forge</b> holds photos, terrain, forest, water and models. The hub is in the world too: the red gate in your starting clearing, or the <b>⌂</b> tab on the left edge. The world remembers everything while you're away: who everyone is, how they feel, what happened. Only the two-tap <b>reset saved</b> in the UI deck starts it over.</p>
+    <a class="go" href="game.html">LAUNCH ›</a>
+    <a class="go" href="game.html?new">NEW GAME ›</a>
+    <p class="note">New game plays the opening again and lets you pick who you are, your companion and a world. It asks before replacing the world you have.</p>
+  </section>
+
+  <section class="card">
+    <div class="top"><span class="k">体</span><h2>BODY FORGE</h2><span class="v">b9</span><span class="chip">works offline</span></div>
+    <p>Low-poly characters: body, face, hair, wear, cyberwear, accessories, pose and animation. Colours (and depth) can come from a photo.</p>
+    <p class="start"><b>Getting started:</b> Body tab → <b>Starting body</b> (Monkey, Stocky, Slim…), then Face, Wear, Animate. <b>Export → Send to game</b> puts it in the game as the monkey or as you.</p>
+    <a class="go" href="body.html">LAUNCH ›</a>
+  </section>
+
+  <section class="card">
+    <div class="top"><span class="k">地</span><h2>TERRA_FORGE</h2><span class="v">v1</span><span class="chip">works offline</span></div>
+    <p>Any file becomes terrain: photos, JSON, meshes, point clouds, audio, SoundFonts, MIDI, raw bytes. Shape it, erode it, sculpt it, set a sea level.</p>
+    <p class="start"><b>Getting started:</b> <b>＋</b> loads anything. SHAPE has levels, ridges and erosion (all off until you move them). <b>✎</b> sculpts. <b>SAVE → SEND TO GAME</b>. <b>?</b> runs the tour again.</p>
+    <a class="go" href="terra.html">LAUNCH ›</a>
+  </section>
+
+  <section class="card">
+    <div class="top"><span class="k">深</span><h2>DEPTH_AI</h2><span class="v">v1</span><span class="chip net">needs internet once</span></div>
+    <p>Runs an AI depth model (Depth Anything v2, small) on one photo and hands the depth to TERRA_FORGE or BODY FORGE. Nothing else runs on this page, so the model gets the phone's memory to itself.</p>
+    <p class="start"><b>Getting started:</b> LOAD PHOTO → RUN AI DEPTH → <b>SEND</b>. The model (about 25 MB) downloads the first time, then the browser keeps it. If it crashes, lower AI SIZE.</p>
+    <a class="go" href="depth.html">LAUNCH ›</a>
+  </section>
+
+  <div class="sec"><i>渡</i>HOW THINGS MOVE BETWEEN TOOLS</div>
+  <div class="flow">
+    <div>photo <span class="arrow">→</span> DEPTH_AI <span class="arrow">→</span> TERRA_FORGE or BODY FORGE<span class="how">DEPTH_AI: SEND · TERRA_FORGE: SOURCE → AI HANDOFF · BODY FORGE: Look → Pull AI handoff</span></div>
+    <div>TERRA_FORGE <span class="arrow">→</span> game terrain<span class="how">TERRA_FORGE: SAVE → SEND TO GAME · game: world forge → terrain → from terra forge</span></div>
+    <div>BODY FORGE <span class="arrow">→</span> the monkey, or you<span class="how">BODY FORGE: Export → Send to game · game: world forge → models → monkey ← body forge / you ← body forge</span></div>
+  </div>
+  <p class="note">The send buttons work between tools on the same device and the same site. To move something to another device, save the file (share sheet → Save to Files) and load it on the other side.</p>
+
+  <div class="sec"><i>録</i>FILES AND WHAT OPENS THEM</div>
+  <table>
+    <tr><td>world recipe</td><td>Game → hub → save world / load world. <span>The whole world: settings, every creature and how they feel, his words, day, ties, water, photos, terrain, cuts and both models.</span></td></tr>
+    <tr><td>game terrain JSON</td><td>TERRA_FORGE or DEPTH_AI → game (world forge → terrain json). <span>TERRA_FORGE reads it back exactly. Carries sea level.</span></td></tr>
+    <tr><td>animated character</td><td>BODY FORGE (Animate → Save animated character file) → game, as the monkey or as you. <span>Plain mesh JSON loads too, without the motion.</span></td></tr>
+    <tr><td>starter files</td><td>starter/ on the site: you1–2, monkey1–2, world1–3 (.json). <span>Characters are BODY FORGE animated characters; worlds are world recipes. A world's creatures are ignored, so every start is fresh.</span></td></tr>
+    <tr><td>OBJ</td><td>BODY FORGE / TERRA_FORGE → other 3D apps. <span>Shape and vertex colour only.</span></td></tr>
+    <tr><td>body settings</td><td>BODY FORGE only. <span>The sliders themselves, so the body stays editable.</span></td></tr>
+    <tr><td>AI depth handoff</td><td>DEPTH_AI → TERRA_FORGE / BODY FORGE.</td></tr>
+  </table>
+  <p class="note">Each tool remembers its own settings in this browser. Saved bodies, the last world and the gallery stay on this device and are lost if site data is cleared. Save a file to keep anything.</p>
+
+  <div class="sec"><i>離</i>OFFLINE</div>
+  <div id="offline"><span class="dot"></span><span id="offTxt">checking…</span></div>
+
+  <div class="sec"><i>記</i>CHANGES</div>
+  <ul class="log">
+    <li>2026.12.09 · game: a first-visit opening and a pick of character, companion and world (from the starter folder); NEW GAME here plays it again</li>
+    <li>2026.11.27 · game: your first-person arms and legs wear your own character's colours (the "you" model from BODY FORGE); a UI size slider (UI → view → sound), larger by default outside Koder</li>
+    <li>2026.11.26 · game: first person shows your arms (the rope leaves your right hand), your legs when you look down, and your shadow</li>
+    <li>2026.11.26 · game: creatures age and die; the land gathers to see them off; roamers become watchers, watchers grow into colossals, colossals leave bones you can swing through</li>
+    <li>2026.11.26 · game: emu abilities are genes that blend when they breed (skimmer, leaper, spitter, thumper, lantern)</li>
+    <li>2026.11.26 · game: six lands, each with a family, a flock and a watcher in its own colours; shrines and the night rite; journal, map, sound</li>
+    <li>2026.11.26 · new home-screen icon; text stays the same size in the home-screen app</li>
+    <li>2026.11.19 · one hub for the collection; the ⌂ tab on the left edge of every tool comes back here, and in the game it opens the hub inside the world (also a red gate by your spawn)</li>
+    <li>2026.11.19 · three.js and the font are served from this site, so everything except DEPTH_AI opens offline after one visit</li>
+    <li>2026.11.19 · send buttons: TERRA_FORGE → game, BODY FORGE → game</li>
+    <li>2026.11.19 · TERRA_FORGE terrain JSON carries sea level into the game again</li>
+    <li>2026.11.19 · the game remembers the living world between visits: every creature, their families, bonds and grudges, eggs, cairns, fallen trees, ties, where you and the monkey stood</li>
+    <li>2026.11.19 · world recipe v2 saves the whole world, living part included (v1 recipes still load), through the share sheet</li>
+    <li>2026.11.19 · game: world forge button error fixed; first-visit controls card</li>
+  </ul>
+  <footer>Made on an iPhone by NC TTS. Every tool is a single HTML file.</footer>
+</main>
+<script>
+(async () => {
+  const box = document.getElementById('offline'), txt = document.getElementById('offTxt');
+  const set = (cls, m) => { box.className = cls; txt.textContent = m; };
+  if (location.protocol !== 'https:') { set('', 'The offline cache runs on the published site (GitHub Pages), not in a local preview.'); return; }
+  if (!('serviceWorker' in navigator) || !('caches' in window)) { set('', 'This browser can’t keep the site offline.'); return; }
+  try {
+    await navigator.serviceWorker.ready;
+    const need = ['game.html', 'body.html', 'terra.html', 'depth.html', 'three.min.js'];
+    const have = await Promise.all(need.map(u => caches.match(u, { ignoreSearch: true })));
+    const n = have.filter(Boolean).length;
+    if (n === need.length) set('ok', 'Ready offline. Every tool opens without a connection (DEPTH_AI also needs its model downloaded once).');
+    else set('wait', `Saving for offline: ${n} of ${need.length} files so far. Leave this page open a moment.`);
+  } catch (_) { set('wait', 'Saving for offline on this visit. It works from the next one.'); }
+})();
+</script>
+</body>
+</html>
