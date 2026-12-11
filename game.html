@@ -637,10 +637,14 @@ body.lph #lph-top { display:flex; }
 #jr-body .jb-signs .gx { font-size:0.8rem; }
 #jr-body .jb-signs .gx .sm { font-size:0.7rem; }
 /* [PAD] practice pad */
-#prx-pad { position:fixed; left:0; top:0; z-index:40; width:min(17rem, 56vw); display:none; flex-direction:column; align-items:center; gap:0.2rem; pointer-events:none;
+#prx-pad { position:fixed; left:0; top:0; z-index:40; width:min(19rem, 66vw); display:none; flex-direction:column; align-items:center; gap:0.2rem; pointer-events:none;
     background:rgba(243,231,211,0.42); border:0.1rem solid rgba(143,43,51,0.35); border-radius:0.4rem; padding:0.5rem; box-shadow:0 0.4rem 1.6rem rgba(0,0,0,0.15); }
 #prx-pad.on { display:flex; }
 #prx-pad canvas { width:100%; aspect-ratio:1; }
+#prx-pad .pad-two { display:flex; gap:0.4rem; width:100%; }
+#prx-pad .pad-side { flex:1; display:flex; flex-direction:column; align-items:center; gap:0.1rem; }
+#prx-pad .pad-side canvas { background:rgba(243,231,211,0.5); border-radius:0.3rem; }
+#prx-pad .pad-cap { color:rgba(30,26,22,0.55); font:0.7rem/1.1 ui-monospace,Menlo,monospace; }
 #prx-pad .pad-nm { color:#8F2B33; font:0.95rem/1.2 ui-monospace,Menlo,monospace; text-align:center; }
 #prx-pad .pad-sub { color:rgba(30,26,22,0.7); font:0.75rem/1.2 ui-monospace,Menlo,monospace; text-align:center; }
 #prx-pad .pad-row { display:flex; gap:0.4rem; pointer-events:auto; }
@@ -899,7 +903,7 @@ lines: amber emus, blue roamers, white colossals, red lurkers.
                 <li><b>banana</b> throws one where you look · <b>ride</b> hops on a nearby emu · <b>emote</b> · <b>watch</b> replays the last seconds</li>
                 <li><b>≡</b> tab, top left: settings, one subject at a time; the world holds still while it's open. <b>⌂ hub</b> is inside (also the red gate in your starting clearing)</li>
                 <li><b>J·M</b> tab, under ≡: your journal and the map. The journal is a book: days, rumours (what you overheard, never marked true or false), learned, symbols. Swipe to flip. A lurker keeps your days for good</li>
-                <li><b>sit</b> near him with the pen: a pad shows up between you to trace signs on, and <b>forget</b> clears what one means</li>
+                <li><b>sit</b> near him with the pen: you each get a pad. Copy his marks or draw your own; marks you keep trading become important (★). <b>Scribble</b> back and forth over a mark to scratch it out, or tap <b>forget</b></li>
                 <li><b>sound</b>: on/off at the top of the ≡ deck, volumes under ≡ → view</li>
             </ul>
         </div>
@@ -1213,7 +1217,7 @@ const MK = {
     hiReach:45, hiMinSpeed:60, hiCooldown:0.6, hiRec:0.05, hiLogic:0.08, hiCalm:0.25,
     hiDrag:0.15, hiKick:30, hiHold:10, hiSave:1, hiRelease:1,
     // optional low-poly model (JSON / OBJ)
-    modelUp:0, modelYaw:0, modelDepth:2,
+    modelUp:0, modelYaw:0, modelDepth:1,
     // rig for a loaded model (zones in unit-height model space; auto-guessed on load while rigAuto = 1)
     rigAuto:1, rigNeck:0.74, rigShoulder:0.66, rigHip:0.4, rigArmIn:0.14, rigArmBlend:0.08,
     rigPlane:0.5, rigSwing:1, rigHandSide:1, rigShow:0, rigTest:0, rigGait:0, inspectDist:3.5,
@@ -7526,7 +7530,11 @@ function glRecognize(raw){
     if(gap/L > 0.88) return { kind:'line', a:{ x:a.x, y:a.y }, b:{ x:b.x, y:b.y }, box };
     let T = 0, Ta = 0, prev = Math.atan2(P[1].y - P[0].y, P[1].x - P[0].x);
     for(let i = 2; i < P.length; i++){ const th = Math.atan2(P[i].y - P[i-1].y, P[i].x - P[i-1].x), d = mkWrap(th - prev); T += d; Ta += Math.abs(d); prev = th; }
-    if(Math.abs(T) > 2*Math.PI*1.55 && Ta < Math.abs(T)*1.6) return { kind:'spiral', box };      // keeps turning one way (a scrawl doesn't)
+    if(Math.abs(T) > 2*Math.PI*1.55 && Ta < Math.abs(T)*1.6){            // keeps turning one way (a scrawl doesn't)
+        let mx = 0, my = 0; for(const p of P){ mx += p.x; my += p.y; } mx /= P.length; my /= P.length;   // and winds in or out (a star turns one way too, but stays the same size)
+        const rq = (i0, i1) => { let s = 0; for(let i = i0; i < i1; i++) s += Math.hypot(P[i].x - mx, P[i].y - my); return s/(i1 - i0); }, q = P.length >> 2, ra = rq(0, q), rb = rq(P.length - q, P.length);
+        if(Math.max(ra, rb) > 1.7*Math.min(ra, rb)) return { kind:'spiral', box };
+    }
     // one of HIS invented words? only if it's clearly closer to that than to any plain shape
     const N = glNorm(P); let best = null, bd = Infinity, base = Infinity;
     for(const w in GLS.lex){ const m = GLS.lex[w]; if(!m.pts) continue; const d = glChamfer(N, m.pts); if(d < bd){ bd = d; best = w; } }
@@ -8269,14 +8277,19 @@ const _emoP = { hy:0, hp:0, aL:0, aR:0, lL:0, lR:0, lc:1, ph:0, ti:0, mv:0, jv:0
 const _eF = new THREE.Vector3(), _eT = new THREE.Vector3();
 (function wireEmotes(){
     const btn = document.getElementById('emote-btn'), wh = document.getElementById('emote-wheel'); if(!btn || !wh || !btn.addEventListener) return;
-    const ring = wh.querySelector('.ew-ring'), R = 92, names = [...EMO_LIST.map(x => x[0]), 'photo'];   // [CAMERA] photo sits on the wheel with the gestures
+    const ring = wh.querySelector('.ew-ring'), names = [...EMO_LIST.map(x => x[0]), 'photo'];   // [CAMERA] photo sits on the wheel with the gestures
+    const place = () => {                                               // an oval sized to the buttons themselves, so bigger text never overlaps
+        const bs = [...ring.children]; if(!bs.length) return; let w = 0, h = 0; for(const b of bs){ w = Math.max(w, b.offsetWidth); h = Math.max(h, b.offsetHeight); }
+        const n = bs.length, Rx = Math.min(innerWidth/2 - w/2 - 6, Math.max(92, (w + 6)*n/(2*Math.PI)*1.12)), Ry = Math.min(innerHeight*0.36 - h/2, Math.max(92, (h + 10)*n/(2*Math.PI)*1.9));
+        bs.forEach((b, i) => { const a = -Math.PI/2 + i/n*Math.PI*2; b.style.left = (Math.cos(a)*Rx).toFixed(0) + 'px'; b.style.top = (Math.sin(a)*Ry).toFixed(0) + 'px'; });
+    };
     names.forEach((name, i) => {
-        const b = document.createElement('button'), a = -Math.PI/2 + i/names.length*Math.PI*2;
-        b.textContent = name === 'photo' ? 'camera' : name; if(name === 'photo') b.classList.add('ew-cam'); b.style.left = (Math.cos(a)*R).toFixed(0) + 'px'; b.style.top = (Math.sin(a)*R).toFixed(0) + 'px';
+        const b = document.createElement('button');
+        b.textContent = name === 'photo' ? 'camera' : name; if(name === 'photo') b.classList.add('ew-cam');
         b.addEventListener('click', e => { e.stopPropagation(); wh.classList.remove('on'); if(name === 'photo') lphOpen(); else emoteStart(name); });
         ring.appendChild(b);
     });
-    btn.addEventListener('click', () => { if(LPH.on){ lphSnap(); return; } if(EMO.on){ emoteEnd(); return; } wh.classList.toggle('on'); });
+    btn.addEventListener('click', () => { if(LPH.on){ lphSnap(); return; } if(EMO.on){ emoteEnd(); return; } wh.classList.toggle('on'); if(wh.classList.contains('on')) place(); });
     wh.addEventListener('click', e => { if(e.target === wh) wh.classList.remove('on'); });
 })();
 function emoteStart(name){
@@ -14792,7 +14805,7 @@ const BASELINE = {
     'creatures age':1, 'lifespan (game days)':6, 'watchers live ×':2.5, 'colossals live ×':5,
     'emus age':1, 'roamers age':1, 'watchers age':1, 'colossals age':1, 'new ability % per chick':20,
     // monkey: lead monkey
-    'monkey size (when not':18, 'match your size':1, 'size vs you ×':1, 'pranks on':1,   // size first: moving it switches matching off
+    'model depth ×':1, 'monkey size (when not':18, 'match your size':1, 'size vs you ×':1, 'pranks on':1,   // size first: moving it switches matching off
     'prank every (s)':36, 'boop shove':190,
     'monkey home dist':1650, 'monkey roam':1950, 'monkey notice':2100, 'monkey keep away':90, 'cycle seconds':5, 'think seconds':3,
     'chaos mid':1.65, 'chaos swing':0.85, 'chaos floor':1.3, 'chaos rate':0.05, 'chaos top (wild = 1)':2.5, 'logic mid':0.35, 'logic swing':0.42, 'logic rate':0.05,
@@ -14830,6 +14843,7 @@ function applyBaseline(){
     return { done, miss };
 }
 const _restored = restoreSettings();
+try{ if(localStorage.getItem('odm_md1') !== '1'){ MK.modelDepth = 1; localStorage.setItem('odm_md1', '1'); } }catch(_){}   // model depth now starts at 1 (once, for older saves too; your own changes after this are kept)
 const _baseline = _restored ? null : applyBaseline();
 if(_baseline && typeof syncAllControls === 'function') try{ syncAllControls(); }catch(_){}   // the sliders show the baseline, not the old defaults          // a fresh start begins from the baseline
 _settingsReady = true;
@@ -16027,13 +16041,15 @@ SFX.whisper = function(p, deep){                                      // breathy
 
 // ╔══════════════════════════════════════════════════════════╗
 // ║ [MARKS] your own words, and what the world makes them mean ║
-// ║  · the core words (circle, square, triangle, chevrons,    ║
-// ║    arcs, zigzag, figure eight) stay fixed, but a stroke   ║
-// ║    only counts as one if it actually looks like it: the   ║
-// ║    old rules said "bouncy" to most scribbles.             ║
-// ║  · with the pen, a stroke that's clearly none of them is  ║
-// ║    a new MARK, a word from the first stroke. Too close to ║
-// ║    a core word to tell apart: "?" and nothing happens.    ║
+// ║  · ONE JUDGE (Dec 11): the core words and your marks are  ║
+// ║    scored the same way, by overall shape (a slight turn,  ║
+// ║    a squashed or stretched drawing are forgiven), and the ║
+// ║    nearest wins if it's clearly nearest. Corner counting  ║
+// ║    only breaks near-ties. A sloppy word stays that word.  ║
+// ║  · with the pen, a stroke that looks like nothing you     ║
+// ║    have is a new MARK, a word from the first stroke.      ║
+// ║  · scribble back and forth over it: scratched out (the    ║
+// ║    sentence goes; sat down, that mark's meaning goes).    ║
 // ║  · no one tells a mark what it means. Whatever keeps      ║
 // ║    happening around you when you draw it (he takes a      ║
 // ║    photo, an emu shows off, the stags whisper, you sit)   ║
@@ -16059,7 +16075,8 @@ const WM_LABEL = {
     'mk:ride':'he rides an emu', 'you:ride':'you ride an emu', 'you:rope':'your rope', 'you:blade':'your blade',
     'stag:whisper':'the stags whispering', 'emu:display':'an emu showing off', 'cr:birth':'a young one born', 'cr:treefall':'a tree falling',
     'cr:blast':'a blast', 'cr:splash':'a splash', 'cr:bonk':'a crash', 'cr:topple':'a cairn falling', 'cr:squabble':'a squabble',
-    'cr:butt':'a headbutt', 'cr:thump':'a thump', 'cr:gone':'a send-off' };
+    'cr:butt':'a headbutt', 'cr:thump':'a thump', 'cr:gone':'a send-off',
+    'w:dusk':'night falling', 'w:dawn':'dawn', 'mk:hi5':'a high five', 'mk:flare':'his wild streak', 'cr:panic':'a panic', 'cr:fire':'fire' };   // the less solid ones: a time of day, a feeling, a thing between you
 function wmLabel(key){
     if(!key) return 'nothing yet';
     if(WM_LABEL[key]) return WM_LABEL[key];
@@ -16079,16 +16096,58 @@ function wmFeat(raw){
     for(const w of WM_CORE) d[w] = glChamfer(N, GL_SHAPES[w][0]);
     return { N, d, closed, box:{ cx:(x0 + x1)/2, cy:(y0 + y1)/2, size } };
 }
-function wmGate(r, f){
-    const k = r && WM_CORE.includes(r.kind) ? r.kind : null;
-    if(k){
-        let dmin = Infinity; for(const w of WM_CORE) if(!!WM_CLOSED[w] === f.closed || w === k) dmin = Math.min(dmin, f.d[w]);
-        if(f.d[k] < (WM_CLOSED[k] ? WM_T.closed : WM_T.open) && f.d[k] <= dmin*WM_T.near) return k;
+// ── [GLYPH JUDGE] one judge for every stroke: the plain words and your marks are scored the same way, by overall shape
+//    (a little turn and a squashed or stretched drawing are forgiven), and the nearest wins if it's clearly nearest.
+//    The corner-counting reader only breaks near-ties. A new mark of yours only starts when the stroke really
+//    doesn't look like anything you already have; a sloppy version of a word reads as that word.
+const WMJ = { acc:0.18, clean:0.12, lead:0.9, gap:0.03, fresh:0.165, loose:0.21, ruleTie:1.12, rot:0.22, shut:0.04 };
+function wmNormA(A){
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for(const p of A){ if(p[0] < x0) x0 = p[0]; if(p[0] > x1) x1 = p[0]; if(p[1] < y0) y0 = p[1]; if(p[1] > y1) y1 = p[1]; }
+    const cx = (x0 + x1)/2, cy = (y0 + y1)/2, s = Math.max(x1 - x0, y1 - y0)/2 || 1;
+    return A.map(p => [(p[0] - cx)/s, (p[1] - cy)/s]);
+}
+function wmStretchA(A){                                                   // each axis fitted on its own (an oval reads as a circle)
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for(const p of A){ if(p[0] < x0) x0 = p[0]; if(p[0] > x1) x1 = p[0]; if(p[1] < y0) y0 = p[1]; if(p[1] > y1) y1 = p[1]; }
+    const w = x1 - x0, h = y1 - y0; if(Math.min(w, h) < 0.3*Math.max(w, h)) return null;   // a thin stroke: stretching would invent a shape
+    return A.map(p => [(p[0] - (x0 + x1)/2)/(w/2), (p[1] - (y0 + y1)/2)/(h/2)]);
+}
+function wmTurnA(A, a){ const c = Math.cos(a), s = Math.sin(a); return wmNormA(A.map(p => [p[0]*c - p[1]*s, p[0]*s + p[1]*c])); }
+let _wmCoreS = null;
+function wmViews(N){ return { N, R:[wmTurnA(N, WMJ.rot), wmTurnA(N, -WMJ.rot)], S:wmStretchA(N) }; }
+function wmDistV(V, T, TS){                                               // nearest of: as drawn, turned a little either way, stretched
+    let d = glChamfer(V.N, T);
+    for(const R of V.R){ const q = glChamfer(R, T); if(q < d) d = q; }
+    if(V.S && TS){ const q = glChamfer(V.S, TS); if(q < d) d = q; }
+    return d;
+}
+function wmIsScrub(N){                                                    // scribbled over: back and forth over the same spot, many times
+    let rev = 0, L = 0;
+    for(let i = 1; i < N.length; i++) L += Math.hypot(N[i][0] - N[i-1][0], N[i][1] - N[i-1][1]);
+    for(let i = 2; i < N.length; i++){
+        const ax = N[i-1][0] - N[i-2][0], ay = N[i-1][1] - N[i-2][1], bx = N[i][0] - N[i-1][0], by = N[i][1] - N[i-1][1];
+        const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by); if(la < 1e-4 || lb < 1e-4) continue;
+        if((ax*bx + ay*by)/(la*lb) < -0.5) rev++;
     }
-    // the rules missed (or misread) a clean shape (arcs, figure eights): by shape alone, strictly
-    const c = WM_CORE.filter(w => !!WM_CLOSED[w] === f.closed).sort((a, b) => f.d[a] - f.d[b]);
-    const lim = f.closed ? WM_T.alone*0.8 : WM_T.alone;
-    return c.length > 1 && f.d[c[0]] < lim && f.d[c[0]] < f.d[c[1]]*WM_T.alonePair ? c[0] : null;
+    return rev >= 5 && L > 5.5;                                              // (the box is 2 across: a scrub covers it again and again)
+}
+function wmJudge(N, closed, rule, pen){
+    if(!_wmCoreS){ _wmCoreS = {}; for(const w of WM_CORE) _wmCoreS[w] = wmStretchA(GL_SHAPES[w][0]); }
+    const V = wmViews(N), all = [];
+    for(const w of WM_CORE){ let d = wmDistV(V, GL_SHAPES[w][0], _wmCoreS[w]); if(!!WM_CLOSED[w] !== closed) d += WMJ.shut; all.push({ k:w, d, core:true }); }
+    for(const id in WM.marks){ const m = WM.marks[id]; if(!pen && !m.mean) continue;   // the blade only knows marks that mean something
+        let d = Infinity; for(const e of m.ex){ const q = wmDistV(V, e, null); if(q < d) d = q; }
+        all.push({ k:id, d, m });
+    }
+    all.sort((a, b) => a.d - b.d);
+    const best = all[0], second = all[1] || { d:Infinity };
+    if(!best) return null;
+    let pick = best;
+    if(rule && WM_CORE.includes(rule)){ const R = all.find(c => c.k === rule); if(R && R !== best && R.d <= best.d*WMJ.ruleTie && R.d < WMJ.loose) pick = R; }   // the corner reader breaks a near-tie
+    const ahead = pick === best ? second.d : best.d, clear = pick.d < ahead*WMJ.lead || ahead - pick.d > WMJ.gap;
+    if(pick.d < WMJ.clean || (pick.d < WMJ.acc && clear)) return { pick, sure:true, best };
+    return { pick, sure:false, best };
 }
 function wmMatch(N){                                                  // nearest of your marks (its closest example), and how far the runner-up is
     let best = null, bd = Infinity, d2 = Infinity;
@@ -16115,6 +16174,8 @@ function wmEmit(key, x, z, w){
     let s = THREE.MathUtils.clamp(1.2 - d/(1800*S), 0.3, 1.2)*(w || 1);
     if(key.startsWith('mk:')) s *= 0.7 + 0.6*THREE.MathUtils.clamp(MKE.bond || 0, 0, 1);
     if(WM.prx.on) s *= 1.5;
+    { const F = WM.freq || (WM.freq = {}), q = F[key], n = q ? q.n*Math.pow(0.5, (WM.t - q.t)/240) : 0;   // the same thing again and again (your rope, a crash) counts for less each time; it recovers over minutes
+      F[key] = { n:n + 1, t:WM.t }; s /= 1 + 0.45*n; }
     const ev = { key, t:WM.t, s }; WM.ev.push(ev); if(WM.ev.length > 30) WM.ev.shift();
     for(const D of WM.drawn){                                          // marks drawn a moment ago
         const dt = WM.t - D.t; if(dt > WM_T.win) continue;
@@ -16128,9 +16189,10 @@ function wmEmit(key, x, z, w){
         break;
     }
 }
-function wmCredit(m, key, s){ m.assoc[key] = (m.assoc[key] || 0) + s; mdBound(m.assoc, 8); wmEval(m, true); }
+function wmCredit(m, key, s){ if(m.mean && key !== m.mean && !WM.prx.on) return; m.assoc[key] = (m.assoc[key] || 0) + s; mdBound(m.assoc, 8); wmEval(m); }   // a word that means something only gets surer of it (sat down together, other things count)
 function wmTop(m){ let tot = 0, best = null, bw = 0; for(const k in m.assoc){ tot += m.assoc[k]; if(m.assoc[k] > bw){ bw = m.assoc[k]; best = k; } } return { best, bw, tot }; }
-function wmEval(m, ripple){                                            // a meaning is whatever's clearly ahead; until then it has none
+function wmEval(m){                                                    // a meaning is whatever's clearly ahead; until then it has none
+    if(m.mean && !WM.prx.on) return;                                     // once it means something, only sitting down together (or scratching it out) changes that
     let best = null, bw = 0, second = 0;
     for(const k in m.assoc){ const v = m.assoc[k]; if(v > bw){ second = bw; bw = v; best = k; } else if(v > second) second = v; }
     if(!best || bw < WM_T.settle || bw < second*WM_T.ahead || m.mean === best) return;
@@ -16138,23 +16200,33 @@ function wmEval(m, ripple){                                            // a mean
     m.mean = best; WM.idxDirty = true;
     showToast('your mark now means: ' + wmLabel(best));
     jrNote('wmmean' + m.id + best, was ? 'one of your marks shifted: it means ' + wmLabel(best) + ' now, not ' + wmLabel(was) : 'one of your marks now means ' + wmLabel(best), { gap:5, pts, ink:'you' });
-    if(ripple) for(const id in WM.marks){ const o = WM.marks[id]; if(o === m || !o.assoc[best]) continue; o.assoc[best] *= 0.35; if(o.mean === best) o.mean = null; wmEval(o, false); }   // that meaning belongs to this one now
 }
 
 // ── drawing a mark: it counts the moment, and later (when the sentence ends) it acts ──
-function wmDrawn(m, N){
-    m.n++; m.t = WM.t; WM.idxDirty = true;
-    if(m.ex.length >= 5) m.ex.shift(); m.ex.push(N);
+function wmDrawn(m, N, d){
+    m.n++; m.t = WM.t; WM.idxDirty = true; WM.mine = { pts:N, t:WM.t, m };
+    if(d > 0 && d < WMJ.clean){                                          // a clean drawing teaches it; a sloppy one doesn't drag its shape around
+        if(m.ex.length < 5) m.ex.push(N);
+        else if(WM.prx.on){ m.ex.shift(); m.ex.push(N); }                   // sat down together, a mark can drift
+    }
     if(m.n === 1) jrNote('wmword' + m.id, 'you drew a new mark. What it means is up to what happens around it', { gap:5, pts:N, ink:'you' });
     for(const e of WM.ev){ const dt = WM.t - e.t; if(dt <= WM_T.win) wmCredit(m, e.key, e.s*(1 - 0.5*dt/WM_T.win)); }
     WM.drawn.push({ m, t:WM.t }); if(WM.drawn.length > 8) WM.drawn.shift();
-    const P = WM.prx.show;                                               // practising: answering what he just showed you
-    if(P && WM.t - P.t < 8 && P.key){
-        if(P.m === m){ wmCredit(m, P.key, 1.5); showToast('you agreed: ' + wmLabel(P.key)); MKE.bond = Math.min(1, (MKE.bond || 0) + 0.02); }
-        else { wmCredit(m, P.key, 1.2); showToast('you gave it your mark: ' + wmLabel(P.key)); }
-        WM.prx.show = null;
+    const P = WM.prx.show;                                               // sat down together: copying each other's marks
+    if(WM.prx.on){
+        if(P && P.m === m && WM.t - P.t < 12){                           // you copied what's on his pad: that's a trade
+            wmTrade(m); if(P.key) wmCredit(m, P.key, 1.5); MKE.bond = Math.min(1, (MKE.bond || 0) + 0.02);
+            if((m.trade || 0) !== WM_IMP) showToast(P.copy ? 'you drew it back' : 'you copied his'); WM.prx.show = null;
+        } else {
+            if(P && P.key && !P.copy && WM.t - P.t < 12){ wmCredit(m, P.key, 1.2); WM.prx.show = null; }   // your own mark for what he showed
+            WM.prx.copy = { m, at:WM.t + 1.5 + Math.random()*2 };      // he might copy yours
+        }
     }
-    wmEval(m, true);
+    wmEval(m);
+}
+function wmWobble(E){                                                  // his copy, a little off: a slow bend through it
+    const a = Math.random()*6.28, b = Math.random()*6.28, k = 0.06 + Math.random()*0.05;
+    return wmNormA(E.map((p, i) => { const t = i/E.length; return [p[0] + k*Math.sin(t*6.28*1.5 + a), p[1] + k*Math.sin(t*6.28*2 + b)]; }));
 }
 function wmListens(){
     const p = THREE.MathUtils.clamp(GL.obey - MKE.agit*GL.chaosIgnore*0.6 - (MKE.flare > 0 ? GL.chaosIgnore*0.8 : 0) - MKE.wild*0.2 + MKE.bond*0.25, 0.03, 0.99);
@@ -16170,6 +16242,11 @@ function wmDo(key, practice){                                          // a mean
     }
     if(key === 'mk:throw' || key === 'you:throw'){ glDo({ nouns:[MKE], verb:'flick', adj:{}, fl:null, words:[], gone:0 }); return true; }
     if(key === 'mk:ride' || key === 'you:ride'){ if(practice) return false; glDo({ nouns:[MKE], verb:'through', adj:{}, fl:null, words:[], gone:0 }); return true; }
+    if(key === 'w:dusk'){ mkGest('settle', YOU, 6); return true; }
+    if(key === 'w:dawn'){ mkGest('wave', YOU); return true; }
+    if(key === 'mk:hi5'){ if(practice){ mkGest('bob', YOU); return true; } MKE.cmd = { type:'COME', until:MKE.time + GL.comeHold }; showToast('he comes over for a high five'); return true; }
+    if(key === 'mk:flare'){ mkGest('strut', YOU); MKE.agitIn = Math.min(1.5, MKE.agitIn + 0.08); return true; }   // a little wild, not a flare
+    if(key === 'cr:panic'){ mkGest('warn', YOU); return true; }
     if(key.startsWith('mk:g:')){ mkGest(key.slice(5), YOU); return true; }
     if(key.startsWith('you:e:')){ mkGest(MK_EMOTE_AS[key.slice(6)] || 'tilt', YOU); return true; }
     if(key === 'you:rope' || key === 'you:blade'){ mkGest('tilt', YOU); return true; }
@@ -16182,8 +16259,9 @@ function wmDo(key, practice){                                          // a mean
     if(ev) return look({ kind:'event', what:key.slice(3), ap:new THREE.Vector3(ev.x, ev.y, ev.z), t:CR.t, uid:'wm:' + key });
     return false;
 }
-function wmUse(m){
+function wmUse(m, box){
     const pts = m.ex[m.ex.length - 1];
+    wmSpotlight(m, box);
     const key = m.mean;
     if(!key){ showToast(m.n <= 1 ? 'a new mark of yours' : 'your mark · it doesn’t mean anything yet'); if(MKE.on && MKE.built && MKE.state === 'GO' && Math.random() < 0.5) mkGest('tilt', YOU); return; }
     if(!wmListens()){ GLS.ignored++; showToast(MKE.flare > 0 ? 'he’s not listening' : 'he ignored you'); glSpeak(['scribble'], 'wild'); return; }
@@ -16199,12 +16277,21 @@ function wmPractice(dt){
     const P = WM.prx, S = WORLD.scale;
     const sat = EMO.on === 'sit' && MKE.on && MKE.built && MK.buddy && MKE.flare <= 0 && !MKE.mount && Math.hypot(MKE.pos.x - player.pos.x, MKE.pos.z - player.pos.z) < 600*S;
     if(!sat){ if(P.on){ P.on = false; P.show = null; showToast('practice over'); } return; }
-    if(!P.on){ P.on = true; P.cd = 3; P.t = 0; showToast('practice · he sits with you · draw marks with the pen'); jrNote('wmprac', 'you sat down to practise words with him', { gap:900 }); }
+    if(!P.on){ P.on = true; P.cd = 3; P.t = 0; P.copy = null; showToast('he sits with you · two pads: copy his, or draw your own'); jrNote('wmprac', 'you sat down to practise words with him', { gap:900 }); }
     P.t += dt;
     const d = Math.hypot(MKE.pos.x - player.pos.x, MKE.pos.z - player.pos.z);
     if(d > 140*S){ if(!MKE.cmd || MKE.cmd.type !== 'COME') MKE.cmd = { type:'COME', until:MKE.time + 4 }; return; }
     if(MKE.cmd && MKE.cmd.type === 'COME') MKE.cmd = null;
     const M2 = mkMind(); if(!M2.gest || M2.gest.k !== 'settle') mkGest('settle', YOU, 30);
+    if(P.copy && WM.t >= P.copy.at){                                    // he copies the mark you just drew (sometimes a little off)
+        const m = P.copy.m; P.copy = null;
+        if(WM.marks[m.id] && Math.random() < 0.45 + 0.5*(MKE.bond || 0)){
+            const pts = Math.random() < 0.3 ? wmWobble(m.ex[m.ex.length - 1]) : null;
+            glSpeak([m.id], 'say'); wmTrade(m);
+            P.show = { m, key:m.mean || wmTop(m).best || null, t:WM.t, copy:true, pts }; P.cd = Math.max(P.cd, 6);
+            return;
+        }
+    }
     if((P.cd -= dt) > 0) return; P.cd = 7 + Math.random()*3;
     // what he wants to go over: your marks that are still unsure first, then ones he's got, then his own words
     const opts = [];
@@ -16216,7 +16303,42 @@ function wmPractice(dt){
     glSpeak([pick.m ? pick.m.id : pick.his], 'say');
     if(pick.m){ WM.cause = { m:pick.m, until:WM.t + 4 }; WM.quietAct = WM.t + 4; wmDo(pick.key, true); }   // he acts out his guess (that's not a new moment)
     P.show = { m:pick.m || null, his:pick.his || null, key:pick.key, t:WM.t };
-    showToast((pick.m ? 'he thinks your mark means: ' : 'his word for ') + wmLabel(pick.key) + (pick.m ? ' · draw it back to agree' : ' · draw your own mark for it'));
+    showToast(pick.m ? 'he draws one of your marks' : 'he draws one of his words');   // no telling what it means: he acts out his guess, you read it
+}
+
+// ── scratched out: back and forth over it ──
+function wmScrub(){
+    const last = WM.mine && WM.t - WM.mine.t < 20 ? WM.mine.m : null;
+    try{ p2Clear(); }catch(_){}                                         // the sentence you were writing goes
+    if(WM.prx.on && last && WM.marks[last.id]){                          // sat down: the mark you just drew forgets what it meant
+        last.assoc = {}; last.mean = null; last.him = 0; last.said = false; WM.idxDirty = true; if(typeof JRP !== 'undefined') JRP.dirty = true;
+        showToast('scratched out · that mark means nothing again');
+        try{ flLearn('fgm' + last.id, 'you two scratched out what one of your marks meant', 0); }catch(_){}
+    } else showToast('scratched out');
+    WM.mine = null;
+}
+// ── important: marks you two keep trading back and forth carry weight. Drawn over something, everyone looks at it ──
+const WM_IMP = 3;                                                       // trades before a mark feels important
+function wmTrade(m){
+    m.trade = (m.trade || 0) + 1; WM.idxDirty = true;
+    if(m.trade === WM_IMP){ showToast('that mark feels important between you two');
+        jrNote('wmimp' + m.id, 'one of your marks feels important now: you two keep trading it. Draw it over something and everyone looks', { gap:5, pts:m.ex[m.ex.length - 1], ink:'you' }); }
+}
+function wmSpotlight(m, box){
+    if(!m || (m.trade || 0) < WM_IMP || !box || !CRE_READY) return;
+    const hit = stkPick(box.cx, box.cy); if(!hit || !hit.o) return;
+    const c = bCenter(hit.o, new THREE.Vector3());
+    const ev = crEvent('marked', c.x, c.y, c.z, 1.8, YOU); if(!ev) return;
+    WM.spot = { ev, until:CR.t + 25 };
+    if(MKE.on && MKE.built && hit.o !== MKE && MKE.state === 'GO' && MKE.flare <= 0){ const M2 = mkMind(); if(M2.go) mkOutEnd(true);
+        mkOutStart('look', { kind:'event', what:'marked', ap:ev.ap, t:CR.t, uid:ev.uid }, 'you'); }
+    showToast('you marked that as important');
+}
+function wmConcepts(dt){                                                // the less solid moments: dusk and dawn, a panic nearby
+    if(typeof DK !== 'undefined' && DAY.on){ if(WM.ph && DK.phase !== WM.ph){ if(DK.phase === 'dusk') wmEmit('w:dusk', player.pos.x, player.pos.z, 1.2); if(DK.phase === 'dawn') wmEmit('w:dawn', player.pos.x, player.pos.z, 1.2); } WM.ph = DK.phase; }
+    if((WM.panicT = (WM.panicT || 0) - dt) > 0) return; WM.panicT = 0.3;
+    for(const e of EMS.list){ const p = e.panic > 0; if(p && !e._wmP) wmEmit('cr:panic', e.pos.x, e.pos.z); e._wmP = p; }
+    if(WM.spot){ if(CR.t > WM.spot.until) WM.spot = null; else WM.spot.ev.t = CR.t; }   // keep the marked thing interesting while it lasts
 }
 
 // ── the per-frame bit ──
@@ -16228,7 +16350,7 @@ function wmStep(dt){
     if(MKE.mount && MKE.mount !== WM.mkMount) wmEmit('mk:ride', MKE.pos.x, MKE.pos.z);   // he climbed on an emu
     WM.mkMount = MKE.mount || null;
     if(typeof WH !== 'undefined') for(const Q of WH.meets) if(Q.ph === 'talk' && !Q.wm){ Q.wm = true; wmEmit('stag:whisper', Q.x, Q.z, 1.2); }
-    wmPractice(dt);
+    wmPractice(dt); wmConcepts(dt);
     if(WM.idxDirty && document.querySelector('#ui-deck .dk-pane[data-tab="gestures"]')) wmIndex();
 }
 
@@ -16247,10 +16369,10 @@ function wmIndex(){
     const svg = pts => '<svg viewBox="0 0 50 50" fill="none" stroke="var(--ochre)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M' + pts.map(P).join('L') + '" /></svg>';
     const esc = t => String(t).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
     const ms = Object.values(WM.marks).filter(m => m.n >= 1).sort((a, b) => b.n - a.n);
-    let html = '<div class="gx-note">with the pen, a shape that isn’t one of the words above becomes your mark. It’s a word from the first stroke. What it means comes from what happens around you when you draw it: one clear moment gives it a first meaning, and it shifts if something else keeps pulling ahead. Sit down near him to practise.</div>';
+    let html = '<div class="gx-note">with the pen, a shape that looks like none of the words above becomes your mark (a sloppy word is still that word). What it means comes from what happens around you when you draw it: a clear moment gives it a first meaning, and after that it sticks. Things that happen all the time (your rope, a crash) count for little. It can mean a time of day (dusk, dawn) or a feeling (a panic, his wild streak, a high five) as well as a thing. Sit down near him and you each get a pad: copy his, or draw your own. Marks you keep trading become important (★): drawn over something, everyone looks at it. Scribble back and forth over a mark to scratch it out.</div>';
     for(const m of ms){
         const lead = wmTop(m).best, state = m.mean ? 'means: ' + wmLabel(m.mean) : lead ? 'no meaning yet \u00b7 leaning: ' + wmLabel(lead) : 'a word, no meaning yet';
-        html += '<div class="gx">' + svg(m.ex[m.ex.length - 1]) + '<span><span class="nm">' + esc(m.mean ? wmLabel(m.mean) : 'your mark') + '</span><span class="tx">' + esc(state) + '</span>' + (m.him >= 3 ? '<span class="sm">he understands it</span>' : '') + '</span></div>';
+        html += '<div class="gx">' + svg(m.ex[m.ex.length - 1]) + '<span><span class="nm">' + esc(m.mean ? wmLabel(m.mean) : 'your mark') + '</span><span class="tx">' + esc(state) + '</span>' + (m.him >= 3 ? '<span class="sm">he understands it</span>' : '') + ((m.trade || 0) >= WM_IMP ? '<span class="sm">★ important between you</span>' : '') + '</span></div>';
     }
     col.querySelector('.col-body').innerHTML = html;
 }
@@ -16258,7 +16380,7 @@ function wmIndex(){
 // ── saved with the world memory ──
 function wmSave(){
     const marks = {}; for(const id in WM.marks){ const m = WM.marks[id];
-        marks[id] = { ex:m.ex.map(e => e.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)])), n:m.n, assoc:Object.fromEntries(Object.entries(m.assoc).map(([k, v]) => [k, +v.toFixed(3)])), mean:m.mean, him:m.him, said:m.said }; }
+        marks[id] = { ex:m.ex.map(e => e.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)])), n:m.n, trade:m.trade || 0, assoc:Object.fromEntries(Object.entries(m.assoc).map(([k, v]) => [k, +v.toFixed(3)])), mean:m.mean, him:m.him, said:m.said }; }
     return { v:1, seq:WM.seq, marks };
 }
 function wmLoad(d){
@@ -16266,7 +16388,7 @@ function wmLoad(d){
     if(!d || d.v !== 1) return;
     WM.seq = d.seq | 0;
     for(const id in d.marks || {}){ const q = d.marks[id]; if(!q || !Array.isArray(q.ex) || !q.ex.length) continue;
-        WM.marks[id] = { id, ex:q.ex, n:q.n | 0, assoc:q.assoc || {}, mean:q.mean || null, him:q.him | 0, said:!!q.said, t:WM.t }; }
+        WM.marks[id] = { id, ex:q.ex, n:q.n | 0, trade:q.trade | 0, assoc:q.assoc || {}, mean:q.mean || null, him:q.him | 0, said:!!q.said, t:WM.t }; }
 }
 
 // ── the hooks ──
@@ -16276,23 +16398,22 @@ function wmLoad(d){
         const r = o.apply(this, arguments);
         if(r && !WM_CORE.includes(r.kind)) return r;                      // lines, spirals, his words, tags: as before
         const f = safe(() => wmFeat(raw)); if(!f) return r;
-        const core = wmGate(r, f);
-        const mm = wmMatch(f.N), dmin = Math.min(...WM_CORE.map(w => f.d[w]));
-        const clear = mm.m && isFinite(mm.d2) && mm.d < mm.d2*WM_T.markLead;                  // clearly nearer one of yours than any other
-        const take = () => { safe(() => wmDrawn(mm.m, f.N)); return { kind:mm.m.id, box:f.box }; };
-        if(WM.inStroke && mm.m && (WM.pen || mm.m.mean) && (mm.d < WM_T.markSame || (clear && mm.d < WM_T.markLoose)) && (!core || mm.d < f.d[core]*1.02)) return take();
-        if(core) return { kind:core, box:r ? r.box : f.box };
-        if(WM.inStroke && mm.m && mm.d < WM_T.markLoose && (WM.pen || mm.m.mean)) return take();   // a sloppier redraw that isn't a word: still yours, not a new mark
-        if(!WM.pen || !WM.inStroke) return WM.inStroke ? null : r;          // the blade: not a word, so it's a slash (tagging just asks)
-        if(dmin > WM_T.markNew && (!mm.m || mm.d > WM_T.markApart)){ const m = wmNewMark(f.N); safe(() => wmDrawn(m, f.N)); return { kind:m.id, box:f.box }; }
-        if(mm.m && mm.d < WM_T.markLoose*1.15) return take();               // nearest to one of yours: take it rather than shrug
-        return { kind:'?', box:f.box };                                  // too close to a word to be new, not close enough to be it
+        if(WM.inStroke && WM.pen && wmIsScrub(f.N)){ safe(wmScrub); return { kind:'?', box:f.box }; }   // scratched out
+        const J = safe(() => wmJudge(f.N, f.closed, r ? r.kind : null, WM.pen && WM.inStroke)); if(!J) return r;
+        const P = J.pick;
+        if(!WM.inStroke) return J.sure ? { kind:P.m ? P.m.id : P.k, box:f.box } : r;   // just asking (tagging): no learning
+        const take = c => { if(c.m){ safe(() => wmDrawn(c.m, f.N, c.d)); return { kind:c.m.id, box:f.box }; } WM.mine = { pts:f.N, t:WM.t, m:null }; return { kind:c.k, box:r ? r.box : f.box }; };
+        if(J.sure) return take(P);
+        if(!WM.pen) return null;                                           // the blade: only a sure read is a word, anything else is a slash
+        if(J.best.d > WMJ.fresh){ const m = wmNewMark(f.N); safe(() => wmDrawn(m, f.N, 0)); return { kind:m.id, box:f.box }; }   // looks like nothing you have: a new mark
+        if(P.d < WMJ.loose) return take(P);                                // a sloppy version of something you have: still that
+        return { kind:'?', box:f.box };
     }; }
     { const o = glyphStroke; glyphStroke = function(raw, pen){ WM.pen = !!pen; WM.inStroke = true; try{ return o.apply(this, arguments); } finally { WM.pen = false; WM.inStroke = false; } }; }
     { const o = glResolve; glResolve = function(){
         if(GLS.pend) glFlushLine();
-        const mine = []; GLS.toks = GLS.toks.filter(t => { if(t.w === '?') return false; if(WM.marks[t.w]){ mine.push(WM.marks[t.w]); return false; } return true; });
-        for(const m of mine) safe(() => wmUse(m));
+        const mine = []; GLS.toks = GLS.toks.filter(t => { if(t.w === '?') return false; if(WM.marks[t.w]){ mine.push([WM.marks[t.w], t.box]); return false; } return true; });
+        for(const [m, bx] of mine) safe(() => wmUse(m, bx));
         if(!GLS.toks.length){ PEN.fadeT = 0.9; return; }
         return o.apply(this, arguments); }; }
     { const o = glLabel; glLabel = function(w){ if(w === '?') return '?'; const m = WM.marks[w]; if(m) return WM_SAY(m); return o.apply(this, arguments); }; }
@@ -16309,6 +16430,9 @@ function wmLoad(d){
         }); return r; }; }
     { const o = mkGest; mkGest = function(k, to, dur){ const r = o.apply(this, arguments); if(!(WM.prx.on && k === 'settle')) safe(() => wmEmit('mk:g:' + k, MKE.pos.x, MKE.pos.z)); return r; }; }
     { const o = emoteStart; emoteStart = function(name){ const r = o.apply(this, arguments); safe(() => wmEmit('you:e:' + name, player.pos.x, player.pos.z, 1.1)); return r; }; }
+    { const o = monkeyHighFive; monkeyHighFive = function(){ const r = o.apply(this, arguments); safe(() => wmEmit('mk:hi5', MKE.pos.x, MKE.pos.z, 1.2)); return r; }; }
+    { const o = monkeyFlare; monkeyFlare = function(on){ const r = o.apply(this, arguments); if(on) safe(() => wmEmit('mk:flare', MKE.pos.x, MKE.pos.z)); return r; }; }
+    { const o = ftIgnite; ftIgnite = function(t){ const r = o.apply(this, arguments); if(r) safe(() => { (WM.lastPos || (WM.lastPos = {}))['cr:fire'] = { x:t.x, y:t.baseY, z:t.z }; wmEmit('cr:fire', t.x, t.z, 1.2); }); return r; }; }
     { const o = lphSnap; lphSnap = function(){ const r = o.apply(this, arguments); safe(() => wmEmit('you:photo', player.pos.x, player.pos.z, 1.1)); return r; }; }
     { const o = playerMountEmu; playerMountEmu = function(e){ const r = o.apply(this, arguments); safe(() => wmEmit('you:ride', player.pos.x, player.pos.z)); return r; }; }
     { const o = lxFinish; lxFinish = function(E){ safe(() => { const p = E.o.pos; (WM.lastPos || (WM.lastPos = {}))['cr:gone'] = { x:p.x, y:p.y, z:p.z }; wmEmit('cr:gone', p.x, p.z, 1.2); }); return o.apply(this, arguments); }; }
@@ -17827,21 +17951,21 @@ const PAD_FORGET_S = 600;
 function padBuild(){
     if(PAD.el) return;
     const d = document.createElement('div'); d.id = 'prx-pad';
-    d.innerHTML = '<canvas></canvas><div class="pad-nm"></div><div class="pad-sub"></div><div class="pad-row"><button data-p="-1">‹</button><button data-p="forget">forget</button><button data-p="1">›</button></div>';
+    d.innerHTML = '<div class="pad-two"><div class="pad-side"><canvas class="pad-his"></canvas><div class="pad-cap">his pad</div></div><div class="pad-side"><canvas class="pad-you"></canvas><div class="pad-cap">yours</div></div></div><div class="pad-nm"></div><div class="pad-sub"></div><div class="pad-row"><button data-p="-1">‹</button><button data-p="forget">forget</button><button data-p="1">›</button></div>';
     document.body.appendChild(d);
-    PAD.el = d; PAD.cv = d.querySelector('canvas'); PAD.nm = d.querySelector('.pad-nm'); PAD.sub = d.querySelector('.pad-sub');
+    PAD.el = d; PAD.cv = d.querySelector('.pad-his'); PAD.cy = d.querySelector('.pad-you'); PAD.nm = d.querySelector('.pad-nm'); PAD.sub = d.querySelector('.pad-sub');
     d.querySelectorAll('button').forEach(x => x.addEventListener('click', e => { e.stopPropagation(); const p = x.dataset.p;
         if(p === 'forget') padForget(); else { PAD.i = (PAD.i + (+p) + PAD.list.length) % Math.max(1, PAD.list.length); PAD.drawn = ''; } }));
 }
 function padEntries(){
     const L = [], seen = new Set(), S = WM.prx.show;
-    const mark = m => ({ t:'mark', id:m.id, pts:m.ex[m.ex.length - 1], nm:m.mean ? wmLabel(m.mean) : 'your mark', sub:m.mean ? 'your mark' + (m.core ? ' (was ' + m.core + ')' : '') : 'your mark · no meaning yet' });
-    const his = w => { const q = GLS.lex[w]; return { t:'his', id:w, pts:q.pts, nm:q.about ? 'his word for ' + mkKeyLabel(q.about.split('&')[0]) : 'a word of his', sub:q.about ? 'his word' : 'his word · no meaning yet' }; };
-    if(S && S.m && WM.marks[S.m.id]){ L.push(Object.assign(mark(S.m), { now:true })); seen.add(S.m.id); }
+    const mark = m => ({ t:'mark', id:m.id, pts:m.ex[m.ex.length - 1], nm:((m.trade || 0) >= WM_IMP ? '★ ' : '') + 'your mark' + (m.core ? ' (was ' + m.core + ')' : ''), sub:'' });   // no meanings written here: you read them off him
+    const his = w => { const q = GLS.lex[w]; return { t:'his', id:w, pts:q.pts, nm:'his word', sub:'' }; };
+    if(S && S.m && WM.marks[S.m.id]){ L.push(Object.assign(mark(S.m), { now:true, pts:S.pts || S.m.ex[S.m.ex.length - 1] })); seen.add(S.m.id); }
     if(S && S.his && GLS.lex[S.his] && GLS.lex[S.his].pts){ L.push(Object.assign(his(S.his), { now:true })); seen.add(S.his); }
     for(const m of Object.values(WM.marks).filter(m => m.n >= 1).sort((p, q) => q.n - p.n)) if(!seen.has(m.id)) L.push(mark(m));
     for(const w in GLS.lex){ const q = GLS.lex[w]; if(q.pts && /^w\d+$/.test(w) && !seen.has(w)) L.push(his(w)); }
-    for(const k of WM_CORE) if(GL_SHAPES[k]) L.push({ t:'core', id:k, pts:GL_SHAPES[k][0], nm:k, sub:WM.forgot && WM.forgot[k] ? 'forgotten for now' : 'one of the signs' });
+    for(const k of WM_CORE) if(GL_SHAPES[k]) L.push({ t:'core', id:k, pts:GL_SHAPES[k][0], nm:k, sub:WM.forgot && WM.forgot[k] ? 'forgotten for now' : '' });
     return L;
 }
 function padForget(){
@@ -17868,23 +17992,29 @@ function padStep(dt){
     _padV.set(mx, floorY(mx, mz), mz).project(camera);
     const W = innerWidth, H = innerHeight, w = PAD.el.offsetWidth, h = PAD.el.offsetHeight;
     let x = (_padV.x*0.5 + 0.5)*W, y = (-_padV.y*0.5 + 0.5)*H; if(_padV.z > 1){ x = W/2; y = H*0.45; }
-    x = clamp(x, w/2 + 8, W - w/2 - 8); y = clamp(y, h/2 + 70, H*0.62 - h/2 + 60);
+    let floor = H*0.62 + 60;                                             // keep its bottom clear of the play buttons (whatever the UI size)
+    for(const id of ['pen-btn', 'toss-btn']){ const b = document.getElementById(id); if(b && b.getClientRects().length){ const t = b.getBoundingClientRect().top - 6; if(t > 0 && t < floor) floor = t; } }
+    x = clamp(x, w/2 + 8, W - w/2 - 8); y = clamp(y, h/2 + 70, Math.max(h/2 + 70, floor - h/2));
     PAD.el.style.transform = 'translate(' + (x - w/2).toFixed(0) + 'px,' + (y - h/2).toFixed(0) + 'px)';
-    const e = PAD.list[PAD.i]; const key = e ? e.t + e.id + (e.nm || '') + GL.pen : 'none';
+    const e = PAD.list[PAD.i], mine = WM.mine && WM.t - WM.mine.t < 40 ? WM.mine : null;
+    const key = (e ? e.t + e.id + (e.nm || '') + (e.pts ? e.pts.length + ':' + e.pts[0][0] : '') : 'none') + GL.pen + (mine ? mine.t : 0);
     if(key === PAD.drawn) return; PAD.drawn = key;
-    const cv = PAD.cv, dpr = Math.min(2, devicePixelRatio || 1), cw = cv.clientWidth || 160;
+    padInk(PAD.cv, e && e.pts, e && e.t === 'his' ? 'rgba(168,116,42,0.42)' : e && e.t === 'mark' ? 'rgba(143,43,51,0.36)' : 'rgba(30,26,22,0.3)', true);
+    padInk(PAD.cy, mine && mine.pts, 'rgba(30,26,22,0.55)', false);
+    PAD.nm.textContent = e ? (e.now ? '● ' : '') + e.nm : 'nothing to copy yet';
+    PAD.sub.textContent = e ? (GL.pen ? (e.sub ? e.sub + ' · ' : '') + 'copy it, or draw your own · scribble to clear' : 'switch to the pen to draw') + '  (' + (PAD.i + 1) + '/' + PAD.list.length + ')' : '';
+}
+function padInk(cv, pts, col, start){
+    if(!cv) return;
+    const dpr = Math.min(2, devicePixelRatio || 1), cw = cv.clientWidth || 120;
     if(cv.width !== Math.round(cw*dpr)){ cv.width = Math.round(cw*dpr); cv.height = Math.round(cw*dpr); }
     const c = cv.getContext('2d'); if(!c) return;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.scale(dpr, dpr);
-    if(e && e.pts){
-        const k = cw*0.36, cx = cw/2, cy = cw/2;
-        c.lineCap = 'round'; c.lineJoin = 'round';
-        c.strokeStyle = e.t === 'his' ? 'rgba(168,116,42,0.38)' : e.t === 'mark' ? 'rgba(143,43,51,0.32)' : 'rgba(30,26,22,0.3)'; c.lineWidth = Math.max(6, cw*0.06);
-        c.beginPath(); e.pts.forEach((p, j) => { const X = cx + p[0]*k, Y = cy - p[1]*k; j ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.stroke();
-        const p0 = e.pts[0]; c.fillStyle = 'rgba(143,43,51,0.55)'; c.beginPath(); c.arc(cx + p0[0]*k, cy - p0[1]*k, Math.max(3, cw*0.025), 0, 6.283); c.fill();   // where to start
-    }
-    PAD.nm.textContent = e ? (e.now ? '● ' : '') + e.nm : 'nothing to practise yet';
-    PAD.sub.textContent = e ? (GL.pen ? e.sub + ' · trace it' : 'switch to the pen to draw') + '  (' + (PAD.i + 1) + '/' + PAD.list.length + ')' : '';
+    if(!pts || !pts.length) return;
+    const k = cw*0.36, cx = cw/2, cy = cw/2;
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = col; c.lineWidth = Math.max(4, cw*0.06);
+    c.beginPath(); pts.forEach((p, j) => { const X = cx + p[0]*k, Y = cy - p[1]*k; j ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.stroke();
+    if(start){ const p0 = pts[0]; c.fillStyle = 'rgba(143,43,51,0.55)'; c.beginPath(); c.arc(cx + p0[0]*k, cy - p0[1]*k, Math.max(3, cw*0.025), 0, 6.283); c.fill(); }   // where to start
 }
 const _padV = new THREE.Vector3();
 function wmForgotStep(){
